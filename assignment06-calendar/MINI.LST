@@ -1,0 +1,69 @@
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:28:21
+                                                             Page     1-1
+
+
+ 0000				DATA    SEGMENT PARA PUBLIC 'DATA' 
+ 0000  4F 4B 0D 0A 24		        MSG DB 'OK',0DH,0AH,'$' 
+ 0005				DATA    ENDS 
+ 0000				STACK   SEGMENT PARA STACK 'STACK' 
+ 0000  0400[			        DB 1024 DUP(0) 
+	   00			
+			 ]	
+				
+ 0400				STACK   ENDS 
+ 0000				MAINCODE SEGMENT PARA PUBLIC 'CODE' 
+				        ASSUME CS:MAINCODE, DS:DATA, SS:STACK 
+ 0000				MAIN    PROC FAR 
+ 0000  B8 ---- R		        MOV AX, DATA 
+ 0003  8E D8			        MOV DS, AX 
+ 0005  9A 0000 ---- R		        CALL FAR PTR SUB1 
+ 000A  8D 16 0000 R		        LEA DX, MSG 
+ 000E  B4 09			        MOV AH, 09H 
+ 0010  CD 21			        INT 21H 
+ 0012  B8 4C00			        MOV AX, 4C00H 
+ 0015  CD 21			        INT 21H 
+ 0017				MAIN    ENDP 
+ 0017				MAINCODE ENDS 
+ 0000				SUBCODE SEGMENT PARA PUBLIC 'CODE' 
+				        ASSUME CS:SUBCODE, DS:DATA, SS:STACK 
+ 0000				SUB1    PROC FAR 
+ 0000  B2 41			        MOV DL, 'A' 
+ 0002  B4 02			        MOV AH, 02H 
+ 0004  CD 21			        INT 21H 
+ 0006  CB			        RET 
+ 0007				SUB1    ENDP 
+ 0007				SUBCODE ENDS 
+				        END MAIN 
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:28:21
+                                                             Symbols-1
+
+
+Segments and Groups:
+
+                N a m e         	Length	 Align	Combine Class
+
+DATA . . . . . . . . . . . . . .  	0005	PARA	PUBLIC	'DATA'
+MAINCODE . . . . . . . . . . . .  	0017	PARA	PUBLIC	'CODE'
+STACK  . . . . . . . . . . . . .  	0400	PARA	STACK	'STACK'
+SUBCODE  . . . . . . . . . . . .  	0007	PARA	PUBLIC	'CODE'
+
+Symbols:            
+
+                N a m e         	Type	 Value	 Attr
+
+MAIN . . . . . . . . . . . . . .  	F PROC	0000	MAINCODE	Length = 0017
+MSG  . . . . . . . . . . . . . .  	L BYTE	0000	DATA
+
+SUB1 . . . . . . . . . . . . . .  	F PROC	0000	SUBCODE	Length = 0007
+
+@FILENAME  . . . . . . . . . . .  	TEXT  mini		
+
+
+     29 Source  Lines
+     29 Total   Lines
+     10 Symbols
+
+  51092 + 465372 Bytes symbol space free
+
+      0 Warning Errors
+      0 Severe  Errors

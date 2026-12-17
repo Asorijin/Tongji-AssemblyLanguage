@@ -1,0 +1,96 @@
+; =====================================================================
+; MULERRG.C 的编译结果注释（Turbo C 2.01, small model, tcc -S）
+; _main 地址：0000:01FA（MULERRG.MAP）
+; 全局 table：DGROUP:_table，偏移 0194H，int 数组，每行 9*2=18 字节
+; 变量分配：i -> SI, j -> DI
+; =====================================================================
+
+_main	proc	near
+	push	si                  ; 保存 i 使用的 SI
+	push	di                  ; 保存 j 使用的 DI
+
+;	?debug	L 20
+	mov	ax,offset DGROUP:s@ ; "x y\n"
+	push	ax
+	call	near ptr _printf
+	pop	cx
+
+;	?debug	L 21
+	xor	si,si               ; i = 0
+	jmp	short @5
+
+@4:                                  ; 外层循环体
+;	?debug	L 22
+	xor	di,di               ; j = 0
+	jmp	short @9
+
+@8:                                  ; 内层循环体
+;	?debug	L 23
+; ---- table[i][j] 的地址计算：i*18 + j*2 + _table 的偏移 ----
+	mov	ax,si
+	mov	dx,18               ; 一行 9 个 int，共 18 字节
+	mul	dx                  ; AX = i * 18
+	mov	bx,ax
+	mov	ax,di
+	shl	ax,1                ; AX = j * 2（int 占 2 字节）
+	add	bx,ax               ; BX = i*18 + j*2
+	mov	ax,word ptr DGROUP:_table[bx] ; AX = table[i][j]
+
+; ---- 计算 (i+1)*(j+1) 并比较 ----
+	push	ax                  ; 保存实际值
+	mov	ax,si
+	inc	ax                  ; i+1
+	mov	dx,di
+	inc	dx                  ; j+1
+	mul	dx                  ; AX = (i+1)*(j+1)
+	pop	dx                  ; DX = 实际值
+	cmp	dx,ax               ; 实际值 == 期望值？
+	je	@10                 ; 相等则跳过输出
+
+;	?debug	L 24
+; ---- printf("%d %d     error\n", i+1, j+1) ----
+	mov	ax,di
+	inc	ax                  ; j+1
+	push	ax
+	mov	ax,si
+	inc	ax                  ; i+1
+	push	ax
+	mov	ax,offset DGROUP:s@+5 ; "%d %d     error\n"
+	push	ax
+	call	near ptr _printf
+	add	sp,6                ; 清除 3 个参数
+
+@10:
+@7:
+	inc	di                  ; j++
+@9:
+	cmp	di,9                ; j < 9 ?
+	jl	@8                  ; 继续内层循环
+
+@6:
+@3:
+	inc	si                  ; i++
+@5:
+	cmp	si,9                ; i < 9 ?
+	jl	@4                  ; 继续外层循环
+
+;	?debug	L 26
+	mov	ax,offset DGROUP:s@+25 ; "accomplish!\n"
+	push	ax
+	call	near ptr _printf
+	pop	cx
+
+	xor	ax,ax               ; return 0
+	pop	di
+	pop	si
+	ret
+_main	endp
+
+; =====================================================================
+; 关键点：
+;   二维 int 数组按行优先存储：address = i*18 + j*2 + 基址 0194H。
+;   i 在 SI，j 在 DI；外层 i=0..8，内层 j=0..8。
+;   实际值从全局数据段读取：MOV AX,DGROUP:_table[BX]；
+;   期望值用 (i+1)*(j+1) 现算，二者不等则 printf 输出位置。
+;   global 数组不在栈上分配，main 只需保存 SI/DI，没有 SUB SP 分配数组。
+; =====================================================================

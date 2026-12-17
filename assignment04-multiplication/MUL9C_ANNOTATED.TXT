@@ -1,0 +1,103 @@
+; =====================================================================
+; MUL9C.C 的编译结果注释（Turbo C 2.01, small model, tcc -S）
+; _main 地址：0000:01FA（MUL9C.MAP）
+; 变量分配：a -> SI, b -> DI, p -> [BP-2]
+; =====================================================================
+
+_main	proc	near
+	push	bp
+	mov	bp,sp
+	sub	sp,2                ; 为局部变量 p 分配 2 字节
+	push	si                  ; 保存 a 所用的 SI
+	push	di                  ; 保存 b 所用的 DI
+
+;	?debug	L 7
+	mov	ax,offset DGROUP:s@ ; "The 9mul9 table:\n"
+	push	ax
+	call	near ptr _printf
+	pop	cx
+
+;	?debug	L 8
+	mov	si,9                ; a = 9
+	jmp	short @5
+
+@4:                                  ; 外层循环体
+;	?debug	L 9
+	mov	di,1                ; b = 1
+	jmp	short @9
+
+@8:                                  ; 内层循环体
+;	?debug	L 10
+	mov	ax,si               ; AX = a
+	mul	di                  ; AX = a * b（无符号乘法）
+	mov	word ptr [bp-2],ax  ; p = a * b
+
+;	?debug	L 11
+	push	word ptr [bp-2]     ; printf 第 4 个参数 p
+	push	di                  ; 第 3 个参数 b
+	push	si                  ; 第 2 个参数 a
+	mov	ax,offset DGROUP:s@+18 ; 第 1 个参数 "%d*%d=%d"
+	push	ax
+	call	near ptr _printf
+	add	sp,8                ; 清除 4 个参数
+
+;	?debug	L 12
+	cmp	word ptr [bp-2],10  ; p < 10 ?
+	jge	@10
+
+;	?debug	L 13
+	mov	ax,offset DGROUP:s@+27 ; "   "（三个空格）
+	push	ax
+	call	near ptr _printf
+	pop	cx
+	jmp	short @11
+
+@10:
+;	?debug	L 15
+	mov	ax,offset DGROUP:s@+31 ; "  "（两个空格）
+	push	ax
+	call	near ptr _printf
+	pop	cx
+
+@11:
+@7:
+	inc	di                  ; b++
+@9:
+	cmp	di,si               ; b <= a ?
+	jle	@8                  ; 继续内层循环
+
+@6:
+;	?debug	L 17
+	mov	ax,offset DGROUP:s@+34 ; "\n"
+	push	ax
+	call	near ptr _printf
+	pop	cx
+
+@3:
+	dec	si                  ; a--
+@5:
+	cmp	si,1                ; a >= 1 ?
+	jge	@4                  ; 继续外层循环
+
+@2:
+;	?debug	L 19
+	xor	ax,ax               ; return 0
+	jmp	short @1
+@1:
+;	?debug	L 20
+	pop	di
+	pop	si
+	mov	sp,bp
+	pop	bp
+	ret
+_main	endp
+
+; =====================================================================
+; 关键点：
+;   外层 a：SI 从 9 递减到 1（dec si / cmp si,1 / jge @4）
+;   内层 b：DI 从 1 递增到 a（inc di / cmp di,si / jle @8）
+;   乘法：mov ax,si; mul di；结果 AX 存入 [BP-2]（即 p）
+;   输出：printf("%d*%d=%d", a, b, p)；根据 p 是否小于 10，
+;         再输出 3 个或 2 个空格，使每个条目占 8 个字符。
+;   换行：每行结束后 printf("\n")（DOS 文本模式转成 CR/LF）。
+; =====================================================================

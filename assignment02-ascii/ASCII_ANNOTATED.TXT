@@ -1,0 +1,101 @@
+; =====================================================================
+; ASCII.C 的编译结果注释（Turbo C 2.01, small model, tcc -S）
+; 说明：-S 生成的是编译器输出的汇编代码（ASCII.ASM），
+;       此处保留 _main 的控制流并加入注释；省略号处为 putchar 的输出缓冲代码。
+;       对应的实际机器码可用 DEBUG 的 u 命令查看（见报告截图）。
+; =====================================================================
+
+_main	proc	near
+	push	bp                  ; 保存调用者的 BP
+	mov	bp,sp               ; 建立当前函数的栈帧
+	sub	sp,2                ; 为局部变量 ch 分配空间，ch 位于 [bp-1]
+	push	si                  ; 保存 SI（后面用作 line）
+	push	di                  ; 保存 DI（后面用作 i）
+
+	mov	byte ptr [bp-1],97  ; C: char ch = 'a';  (97 = 'a' 的 ASCII)
+
+; ---------------- 外层 for (line = 0; line < 2; line++) ----------------
+	xor	si,si               ; line = 0，编译器用 SI 保存 line
+	jmp	@5
+
+@4:                                  ; 外层循环体开始
+; ---------------- 内层 for (i = 0; i < 13; i++) ----------------
+	xor	di,di               ; i = 0，编译器用 DI 保存 i
+	jmp	short @9
+
+@8:                                  ; 内层循环体
+	; --- putchar(ch) 的输出缓冲实现 ---
+	inc	word ptr DGROUP:__streams+16
+	jge	@11
+	mov	al,byte ptr [bp-1]     ; 取 ch
+	inc	word ptr DGROUP:__streams+26
+	mov	bx,word ptr DGROUP:__streams+26
+	mov	byte ptr [bx-1],al     ; 放入 stdout 缓冲区
+	mov	ah,0
+	jmp	short @10
+@11:
+	mov	ax,offset DGROUP:__streams+16
+	push	ax
+	push	word ptr [bp-1]
+	call	near ptr __fputc       ; 缓冲区满时调用库函数真正输出
+	pop	cx
+	pop	cx
+@10:
+	; --- putchar(' ') 的输出缓冲实现 ---
+	; （与上面的结构相同，立即数由 ch 改为 32，即空格）
+	inc	word ptr DGROUP:__streams+16
+	jge	@13
+	mov	al,32
+	inc	word ptr DGROUP:__streams+26
+	mov	bx,word ptr DGROUP:__streams+26
+	mov	byte ptr [bx-1],al
+	mov	ah,0
+	jmp	short @12
+@13:
+	mov	ax,offset DGROUP:__streams+16
+	push	ax
+	mov	al,32
+	push	ax
+	call	near ptr __fputc
+	pop	cx
+	pop	cx
+@12:
+	inc	byte ptr [bp-1]     ; C: ch++（字符指针后移）
+@7:
+	inc	di                  ; i++
+@9:
+	cmp	di,13               ; i < 13 ?
+	jl	@8                  ; 小于则继续内层循环
+@6:
+; ---------------- putchar('\n')：换行 ----------------
+	; stdout 文本模式会自动把 '\n' 转换成 CR/LF；
+	; 这里同样是先写缓冲区，缓冲区满时再调用 __fputc。
+	; （具体缓冲代码略，与上面的 putchar 结构相同，字符为 10）
+@3:
+	inc	si                  ; line++
+@5:
+	cmp	si,2                ; line < 2 ?
+	jge	@16                 ; 否则结束外层循环
+	jmp	@4
+
+@16:
+	xor	ax,ax               ; return 0;
+	jmp	short @1
+@1:
+	pop	di                  ; 恢复 DI
+	pop	si                  ; 恢复 SI
+	mov	sp,bp               ; 撤销栈帧
+	pop	bp
+	ret
+_main	endp
+
+; =====================================================================
+; 与手写汇编的对应关系：
+;   C 的 line  -> SI；i -> DI；ch -> [bp-1]
+;   外层循环   -> SI 与常量 2 比较（cmp si,2 / jge / inc si）
+;   内层循环   -> DI 与常量 13 比较（cmp di,13 / jl / inc di）
+;   每个字符   -> putchar(ch)、putchar(' ')、ch++
+;   行末       -> putchar('\n')（DOS 文本模式自动转为 CR/LF）
+; 编译器没有使用 8086 的 LOOP 指令，而是用 CMP + JL / JGE 等条件跳转，
+; 因为 LOOP 只能使用 CX，且只有短跳转范围；CMP/Jcc 的组合更通用。
+; =====================================================================

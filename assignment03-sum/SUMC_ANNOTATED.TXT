@@ -1,0 +1,53 @@
+; =====================================================================
+; SUMC.C 的编译结果注释（Turbo C 2.01, small model, tcc -S）
+; _main 对应的实际地址：0000:01FA（由 SUMC.MAP 得到）
+; =====================================================================
+
+_main	proc	near
+	push	si              ; 保存 SI（后面用作循环变量 i）
+	push	di              ; 保存 DI（后面用作 sum）
+;	?debug	L 5
+	xor	di,di               ; C: int sum = 0;  （用 DI 保存 sum）
+;	?debug	L 7
+	mov	si,1                ; C: i = 1;         （用 SI 保存 i）
+	jmp	short @5
+
+@4:                             ; 循环体
+;	?debug	L 8
+	add	di,si               ; C: sum += i;
+@3:
+	inc	si                  ; C: i++
+@5:
+	cmp	si,100              ; C: i <= 100 ?
+	jle	@4                  ; 成立则回到循环体
+
+@2:
+;	?debug	L 10
+	push	di                  ; printf 的第二个参数：sum
+	mov	ax,offset DGROUP:s@ ; 格式串 "%d\n" 的偏移
+	push	ax                  ; printf 的第一个参数：格式串
+	call	near ptr _printf    ; 调用 C 库函数 printf
+	pop	cx
+	pop	cx                  ; 清掉两个参数
+
+;	?debug	L 11
+	xor	ax,ax               ; C: return 0;
+	jmp	short @1
+@1:
+;	?debug	L 12
+	pop	di                  ; 恢复 DI
+	pop	si                  ; 恢复 SI
+	ret
+_main	endp
+
+; =====================================================================
+; 对应关系：
+;   sum -> DI, i -> SI
+;   初始化：xor di,di (sum=0), mov si,1 (i=1)
+;   条件：  cmp si,100 / jle @4
+;   循环体：add di,si / inc si
+;   输出：  push di（实参 sum），格式串地址入栈，call _printf
+;   返回：  xor ax,ax; pop di; pop si; ret
+; 编译器没有建立 BP 栈帧，因为本函数没有必须在栈上取地址的局部变量，
+; 只用 SI、DI 两个寄存器即可完成计算；这也是汇编中“尽量使用寄存器”的体现。
+; =====================================================================

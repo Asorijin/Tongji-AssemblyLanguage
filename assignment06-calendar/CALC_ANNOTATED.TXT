@@ -1,0 +1,130 @@
+; =====================================================================
+; CALC.C 的编译结果注释（Turbo C 2.01, small model, tcc -S）
+; 地址（CALC.MAP）：
+;   _is_leap        0000:01FA
+;   _days_in_month  0000:0231
+;   _first_weekday  0000:0258
+;   _main           0000:0299
+; 变量：y -> [BP+4]，m -> [BP+6]（C 调用约定，参数在栈上）
+; =====================================================================
+
+; ----------------------------- is_leap ------------------------------
+_is_leap	proc	near
+	push	bp
+	mov	bp,sp
+	push	si
+	mov	si,word ptr [bp+4]     ; y
+	mov	ax,si
+	mov	bx,4
+	cwd
+	idiv	bx                      ; y % 4
+	or	dx,dx
+	jne	@5                      ; y%4 != 0 -> 不是闰年
+	mov	ax,si
+	mov	bx,100
+	cwd
+	idiv	bx                      ; y % 100
+	or	dx,dx
+	jne	@4                      ; 不能被 100 整除 -> 闰年
+@5:
+	mov	ax,si
+	mov	bx,400
+	cwd
+	idiv	bx                      ; y % 400
+	or	dx,dx
+	jne	@3                      ; 不能被 400 整除 -> 不是闰年
+@4:
+	mov	ax,1                    ; 闰年
+	jmp	short @2
+@3:
+	xor	ax,ax                    ; 非闰年
+@2:
+	pop	si
+	pop	bp
+	ret
+_is_leap	endp
+
+; --------------------------- days_in_month --------------------------
+_days_in_month	proc	near
+	push	bp
+	mov	bp,sp
+	cmp	word ptr [bp+6],2       ; m == 2 ?
+	jne	@7
+	push	word ptr [bp+4]         ; is_leap(y)
+	call	near ptr _is_leap
+	pop	cx
+	or	ax,ax
+	je	@7
+	mov	ax,29                   ; 闰年二月 29 天
+	jmp	short @6
+@7:
+	mov	bx,word ptr [bp+6]      ; m
+	dec	bx
+	shl	bx,1                    ; 下标 (m-1)*sizeof(int)
+	mov	ax,word ptr DGROUP:_mdays[bx]
+@6:
+	pop	bp
+	ret
+_days_in_month	endp
+
+; --------------------------- first_weekday --------------------------
+_first_weekday	proc	near
+	push	bp
+	mov	bp,sp
+	push	si
+	push	di
+	xor	di,di                    ; total = 0 -> DI
+	mov	si,1900                  ; i = 1900 -> SI
+	jmp	short @12
+@11:
+	push	si
+	call	near ptr _is_leap
+	pop	cx
+	inc	ax                       ; 1 + is_leap(i)
+	add	di,ax                    ; total += 1 + is_leap(i)
+@10:
+	inc	si
+@12:
+	cmp	si,word ptr [bp+4]      ; i < y ?
+	jl	@11
+@9:
+	mov	si,1                     ; i = 1
+	jmp	short @16
+@15:
+	push	si
+	push	word ptr [bp+4]
+	call	near ptr _days_in_month ; days_in_month(y, i)
+	pop	cx
+	pop	cx
+	add	di,ax                    ; total += ...
+@14:
+	inc	si
+@16:
+	cmp	si,word ptr [bp+6]      ; i < m ?
+	jl	@15
+@13:
+	mov	ax,di
+	inc	ax                       ; total + 1
+	mov	bx,7
+	cwd
+	idiv	bx
+	mov	ax,dx                    ; (total+1) % 7
+	pop	di
+	pop	si
+	pop	bp
+	ret
+_first_weekday	endp
+
+; -------------------------------- main --------------------------------
+; 关键结构：
+;   - scanf("%d",&y)、scanf("%d",&m)；检查 1900..2099、1..12；
+;   - fd = first_weekday(y,m); dim = days_in_month(y,m)；
+;   - printf("\n%d  %s\n", y, months[m-1])；
+;   - printf("Su Mo Tu We Th Fr Sa\n")；
+;   - 先输出 fd 组 3 个空格（printf("   ")）；
+;   - col = fd; for(day=1..dim) { printf("%2d ",day); if(++col==7) {printf("\n"); col=0;} }
+;   - if(col!=0) printf("\n");
+; 编译器把 y/m/fd/dim/day/col 放在 [BP-10]..[BP-2] 的栈帧中，
+; 循环变量多用 SI/DI；每次 printf/scanf 都是一次库函数调用。
+; 完整原始生成代码见 CALC.ASM。
+; =====================================================================

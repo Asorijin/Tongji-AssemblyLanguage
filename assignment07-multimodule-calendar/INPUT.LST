@@ -1,0 +1,188 @@
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:33:18
+                                                             Page     1-1
+
+
+				;==============================================
+				============= 
+				; INPUT.ASM 
+				; Reads year and month; returns BX=year, CX=mon
+				th, AL=valid. 
+				; Uses PRINTSTR macro for prompts/errors. 
+				;==============================================
+				============= 
+				.MODEL SMALL 
+				INCLUDE MACROS.INC 
+			     C	;----------------------------------------------
+				------------- 
+			     C	; MACROS.INC - macros shared by all calendar mo
+				dules 
+			     C	;----------------------------------------------
+				------------- 
+			     C	SAVEREGS MACRO 
+			     C	        PUSH AX 
+			     C	        PUSH BX 
+			     C	        PUSH CX 
+			     C	        PUSH DX 
+			     C	        PUSH SI 
+			     C	        PUSH DI 
+			     C	ENDM 
+			     C	 
+			     C	RESTOREREGS MACRO 
+			     C	        POP DI 
+			     C	        POP SI 
+			     C	        POP DX 
+			     C	        POP CX 
+			     C	        POP BX 
+			     C	        POP AX 
+			     C	ENDM 
+			     C	 
+			     C	NEWLINE MACRO 
+			     C	        LEA DX, CRLF 
+			     C	        MOV AH, 09H 
+			     C	        INT 21H 
+			     C	ENDM 
+			     C	 
+			     C	PRINTSTR MACRO msg 
+			     C	        LEA DX, msg 
+			     C	        MOV AH, 09H 
+			     C	        INT 21H 
+			     C	ENDM 
+				 
+				 
+				EXTRN PROMPT1:BYTE, PROMPT2:BYTE, ERRMSG:BYTE 
+				 
+ 0000				.CODE 
+				        PUBLIC INPUT_DATE 
+				 
+ 0000				INPUT_DATE PROC NEAR 
+				        PRINTSTR PROMPT1 
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:33:18
+                                                             Page     1-2
+
+
+ 0000  8D 16 0000 E          1	        LEA DX, PROMPT1 
+ 0004  B4 09                 1	        MOV AH, 09H 
+ 0006  CD 21                 1	        INT 21H 
+ 0008  E8 0040 R		        CALL READ_NUM 
+ 000B  81 FB 076C		        CMP BX, 1900 
+ 000F  72 24			        JB IN_ERR 
+ 0011  81 FB 0833		        CMP BX, 2099 
+ 0015  77 1E			        JA IN_ERR 
+ 0017  8B F3			        MOV SI, BX                  ; save year
+				 
+				 
+				        PRINTSTR PROMPT2 
+ 0019  8D 16 0000 E          1	        LEA DX, PROMPT2 
+ 001D  B4 09                 1	        MOV AH, 09H 
+ 001F  CD 21                 1	        INT 21H 
+ 0021  E8 0040 R		        CALL READ_NUM 
+ 0024  83 FB 01			        CMP BX, 1 
+ 0027  72 0C			        JB IN_ERR 
+ 0029  83 FB 0C			        CMP BX, 12 
+ 002C  77 07			        JA IN_ERR 
+				 
+ 002E  8B CB			        MOV CX, BX                  ; month 
+ 0030  8B DE			        MOV BX, SI                  ; year 
+ 0032  B0 01			        MOV AL, 1 
+ 0034  C3			        RET 
+				 
+ 0035				IN_ERR: 
+				        PRINTSTR ERRMSG 
+ 0035  8D 16 0000 E          1	        LEA DX, ERRMSG 
+ 0039  B4 09                 1	        MOV AH, 09H 
+ 003B  CD 21                 1	        INT 21H 
+ 003D  32 C0			        XOR AL, AL 
+ 003F  C3			        RET 
+ 0040				INPUT_DATE ENDP 
+				 
+				;----------------------------------------------
+				------------- 
+				; READ_NUM: read decimal digits until Enter; re
+				sult in BX. 
+				; Preserves SI (INPUT_DATE stores the year in S
+				I). 
+				;----------------------------------------------
+				------------- 
+ 0040				READ_NUM PROC NEAR 
+ 0040  56			        PUSH SI 
+ 0041  33 DB			        XOR BX, BX 
+ 0043				RN_READ: 
+ 0043  B4 01			        MOV AH, 01H 
+ 0045  CD 21			        INT 21H 
+ 0047  3C 0D			        CMP AL, 0DH 
+ 0049  74 1B			        JE RN_DONE 
+ 004B  3C 30			        CMP AL, '0' 
+ 004D  72 17			        JB RN_DONE 
+ 004F  3C 39			        CMP AL, '9' 
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:33:18
+                                                             Page     1-3
+
+
+ 0051  77 13			        JA RN_DONE 
+ 0053  2C 30			        SUB AL, '0' 
+ 0055  32 E4			        XOR AH, AH 
+ 0057  8B F0			        MOV SI, AX 
+ 0059  8B C3			        MOV AX, BX 
+ 005B  BA 000A			        MOV DX, 10 
+ 005E  F7 E2			        MUL DX 
+ 0060  03 C6			        ADD AX, SI 
+ 0062  8B D8			        MOV BX, AX 
+ 0064  EB DD			        JMP RN_READ 
+ 0066				RN_DONE: 
+ 0066  5E			        POP SI 
+ 0067  C3			        RET 
+ 0068				READ_NUM ENDP 
+				 
+ 0068				END 
+
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:33:18
+                                                             Symbols-1
+
+
+Macros:
+
+		N a m e			Lines
+
+NEWLINE  . . . . . . . . . . . .  	   3
+PRINTSTR . . . . . . . . . . . .  	   3
+RESTOREREGS  . . . . . . . . . .  	   6
+SAVEREGS . . . . . . . . . . . .  	   6
+
+Segments and Groups:
+
+                N a m e         	Length	 Align	Combine Class
+
+DGROUP . . . . . . . . . . . . .  	GROUP
+  _DATA  . . . . . . . . . . . .  	0000	WORD	PUBLIC	'DATA'
+_TEXT  . . . . . . . . . . . . .  	0068	WORD	PUBLIC	'CODE'
+
+Symbols:            
+
+                N a m e         	Type	 Value	 Attr
+
+ERRMSG . . . . . . . . . . . . .  	V BYTE	0000		External
+
+INPUT_DATE . . . . . . . . . . .  	N PROC	0000	_TEXT	Global	Length = 0040
+IN_ERR . . . . . . . . . . . . .  	L NEAR	0035	_TEXT
+
+PROMPT1  . . . . . . . . . . . .  	V BYTE	0000		External
+PROMPT2  . . . . . . . . . . . .  	V BYTE	0000		External
+
+READ_NUM . . . . . . . . . . . .  	N PROC	0040	_TEXT	Length = 0028
+RN_DONE  . . . . . . . . . . . .  	L NEAR	0066	_TEXT
+RN_READ  . . . . . . . . . . . .  	L NEAR	0043	_TEXT
+
+@CODE  . . . . . . . . . . . . .  	TEXT  _TEXT		
+@CODESIZE  . . . . . . . . . . .  	TEXT  0		
+@DATASIZE  . . . . . . . . . . .  	TEXT  0		
+@FILENAME  . . . . . . . . . . .  	TEXT  input		
+
+
+    103 Source  Lines
+    113 Total   Lines
+     25 Symbols
+
+  51124 + 448956 Bytes symbol space free
+
+      0 Warning Errors
+      0 Severe  Errors

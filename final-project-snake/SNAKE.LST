@@ -1,0 +1,1121 @@
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:45:59
+                                                             Page     1-1
+
+
+				;==============================================
+				============= 
+				; SNAKE.ASM 
+				; 16-bit DOS text-mode Snake game. 
+				; 
+				; Map size: 30 columns x 15 rows (change MAP_W/
+				MAP_H to resize; 
+				; START_X/START_Y/START_FOOD_X are computed fro
+				m the map size). 
+				; 
+				; Controls: 
+				;   Arrow keys or W/A/S/D : change direction 
+				;   P                     : pause / resume 
+				;   R (after game over)   : restart 
+				;   ESC                   : quit 
+				; 
+				; Video: direct writes to B800:0000 (80x25 colo
+				r text) 
+				; Keyboard: INT 16H (BIOS) 
+				; Delay: INT 15H AH=86H (microseconds) 
+				;==============================================
+				============= 
+				.MODEL SMALL 
+ 0200				.STACK 200H 
+				 
+ = 001E				MAP_W       EQU 30 
+ = 000F				MAP_H       EQU 15 
+ = 01C2				MAXLEN      EQU MAP_W*MAP_H 
+ = 0004				BOARD_COL   EQU 4 
+ = 0003				BOARD_ROW   EQU 3 
+ = 0005				INNER_COL   EQU BOARD_COL+1 
+ = 0004				INNER_ROW   EQU BOARD_ROW+1 
+ = 0008				START_X     EQU MAP_W/2 - 7 
+ = 0007				START_Y     EQU MAP_H/2 
+ = 000C				START_FOOD_X EQU START_X + 4 
+				 
+ = 000E				ATTR_BORDER EQU 0EH 
+ = 000A				ATTR_BODY   EQU 0AH 
+ = 000B				ATTR_HEAD   EQU 0BH 
+ = 000C				ATTR_FOOD   EQU 0CH 
+ = 000F				ATTR_TEXT   EQU 0FH 
+ = 000E				ATTR_MSG    EQU 0EH 
+				 
+ 0000				.DATA 
+ 0000  01C2[			    SX      DB MAXLEN DUP(0) 
+	   00			
+			 ]	
+				
+ 01C2  01C2[			    SY      DB MAXLEN DUP(0) 
+	   00			
+			 ]	
+				
+ 0384  0003			    LEN     DW 3 
+ 0386  0000			    SCORE   DW 0 
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:45:59
+                                                             Page     1-2
+
+
+ 0388  01			    DIR     DB 1                 ; 0 up, 1 righ
+				t, 2 down, 3 left 
+ 0389  00			    FOODX   DB 0 
+ 038A  00			    FOODY   DB 0 
+ 038B  0000			    SEED    DW 0 
+ 038D  00			    TMPX    DB 0 
+ 038E  00			    TMPY    DB 0 
+ 038F  00			    OLDX    DB 0 
+ 0390  00			    OLDY    DB 0 
+ 0391  00			    OLDHX   DB 0 
+ 0392  00			    OLDHY   DB 0 
+ 0393  00			    EATEN   DB 0 
+				 
+ 0394  00			    PN_X    DB 0 
+ 0395  00			    PN_Y    DB 0 
+ 0396  00			    PN_ATTR DB 0 
+				 
+ 0397  41 53 53 45 4D 42 4C	    TITLE_STR DB 'ASSEMBLY SNAKE   MAP 30 x 15$
+				' 
+       59 20 53 4E 41 4B 45	
+       20 20 20 4D 41 50 20	
+       33 30 20 78 20 31 35	
+       24			
+ 03B4  53 63 6F 72 65 3A 20	    LBL_SCORE DB 'Score: $' 
+       24			
+ 03BC  20 20 4C 65 6E 67 74	    LBL_LEN   DB '  Length: $' 
+       68 3A 20 24		
+ 03C7  20 20 41 72 72 6F 77	    LBL_CTRL  DB '  Arrows/WASD  P=pause  ESC=q
+				uit$' 
+       73 2F 57 41 53 44 20	
+       20 50 3D 70 61 75 73	
+       65 20 20 45 53 43 3D	
+       71 75 69 74 24		
+ 03E8  50 72 65 73 73 20 61	    MSG_START DB 'Press any key to start$' 
+       6E 79 20 6B 65 79 20	
+       74 6F 20 73 74 61 72	
+       74 24			
+ 03FF  50 41 55 53 45 44 20	    MSG_PAUSE DB 'PAUSED - press P to continue$
+				' 
+       2D 20 70 72 65 73 73	
+       20 50 20 74 6F 20 63	
+       6F 6E 74 69 6E 75 65	
+       24			
+ 041C  47 41 4D 45 20 4F 56	    MSG_OVER  DB 'GAME OVER!  R=restart  ESC=qu
+				it$' 
+       45 52 21 20 20 52 3D	
+       72 65 73 74 61 72 74	
+       20 20 45 53 43 3D 71	
+       75 69 74 24		
+ 043C  59 4F 55 20 57 49 4E	    MSG_WIN   DB 'YOU WIN!  R=restart  ESC=quit
+				$' 
+       21 20 20 52 3D 72 65	
+       73 74 61 72 74 20 20	
+       45 53 43 3D 71 75 69	
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:45:59
+                                                             Page     1-3
+
+
+       74 24			
+ 045A  53 63 6F 72 65 3A 20	    MSG_SCORE DB 'Score: $' 
+       24			
+ 0462  0028[			    SPACES40  DB 40 DUP(' '),'$' 
+	   20			
+			 ]	
+       24			
+				 
+ 0000				.CODE 
+ 0000				MAIN PROC 
+ 0000  B8 ---- R		    MOV AX, @DATA 
+ 0003  8E D8			    MOV DS, AX 
+ 0005  B8 B800			    MOV AX, 0B800H 
+ 0008  8E C0			    MOV ES, AX 
+				 
+ 000A  B4 00			    MOV AH, 00H 
+ 000C  CD 1A			    INT 1AH 
+ 000E  89 16 038B R		    MOV SEED, DX 
+				 
+ 0012				NEW_GAME: 
+ 0012  E8 00F1 R		    CALL SETUP 
+				 
+				    ; wait for a key to start 
+ 0015  B4 00			    MOV AH, 00H 
+ 0017  CD 16			    INT 16H 
+ 0019  3C 1B			    CMP AL, 1BH 
+ 001B  75 03			    JNE START_OK 
+ 001D  E9 00E5 R		    JMP EXIT_GAME 
+ 0020				START_OK: 
+ 0020  E8 02E1 R		    CALL CLEAR_MSG 
+				 
+ 0023				GAME_LOOP: 
+ 0023  E8 054F R		    CALL DELAY 
+ 0026  E8 04D2 R		    CALL POLL_KEY 
+ 0029  3C 1B			    CMP AL, 1BH 
+ 002B  75 03			    JNE LOOP_NOT_ESC 
+ 002D  E9 00E5 R		    JMP EXIT_GAME 
+ 0030				LOOP_NOT_ESC: 
+ 0030  3C 50			    CMP AL, 'P' 
+ 0032  74 14			    JE DO_PAUSE 
+ 0034  3C 70			    CMP AL, 'p' 
+ 0036  74 10			    JE DO_PAUSE 
+ 0038  E8 04E0 R		    CALL UPDATE_DIR 
+				 
+ 003B  E8 03A0 R		    CALL MOVE_SNAKE 
+ 003E  3C 01			    CMP AL, 1 
+ 0040  74 33			    JE ON_OVER 
+ 0042  3C 02			    CMP AL, 2 
+ 0044  74 48			    JE ON_WIN 
+ 0046  EB DB			    JMP GAME_LOOP 
+				 
+ 0048				DO_PAUSE: 
+ 0048  C6 06 0394 R 02		    MOV PN_X, 2 
+ 004D  C6 06 0395 R 15		    MOV PN_Y, 21 
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:45:59
+                                                             Page     1-4
+
+
+ 0052  C6 06 0396 R 0E		    MOV PN_ATTR, ATTR_MSG 
+ 0057  8D 36 03FF R		    LEA SI, MSG_PAUSE 
+ 005B  E8 0288 R		    CALL PRINT_STR_AT 
+ 005E				WAIT_PAUSE: 
+ 005E  B4 00			    MOV AH, 00H 
+ 0060  CD 16			    INT 16H 
+ 0062  3C 1B			    CMP AL, 1BH 
+ 0064  74 7F			    JE EXIT_GAME 
+ 0066  3C 50			    CMP AL, 'P' 
+ 0068  74 06			    JE UNPAUSE 
+ 006A  3C 70			    CMP AL, 'p' 
+ 006C  74 02			    JE UNPAUSE 
+ 006E  EB EE			    JMP WAIT_PAUSE 
+ 0070				UNPAUSE: 
+ 0070  E8 02E1 R		    CALL CLEAR_MSG 
+ 0073  EB AE			    JMP GAME_LOOP 
+				 
+ 0075				ON_OVER: 
+ 0075  C6 06 0394 R 02		    MOV PN_X, 2 
+ 007A  C6 06 0395 R 15		    MOV PN_Y, 21 
+ 007F  C6 06 0396 R 0F		    MOV PN_ATTR, ATTR_TEXT 
+ 0084  8D 36 041C R		    LEA SI, MSG_OVER 
+ 0088  E8 0288 R		    CALL PRINT_STR_AT 
+ 008B  EB 17 90			    JMP SHOW_SCORE_AND_WAIT 
+				 
+ 008E				ON_WIN: 
+ 008E  C6 06 0394 R 02		    MOV PN_X, 2 
+ 0093  C6 06 0395 R 15		    MOV PN_Y, 21 
+ 0098  C6 06 0396 R 0F		    MOV PN_ATTR, ATTR_TEXT 
+ 009D  8D 36 043C R		    LEA SI, MSG_WIN 
+ 00A1  E8 0288 R		    CALL PRINT_STR_AT 
+				 
+ 00A4				SHOW_SCORE_AND_WAIT: 
+ 00A4  C6 06 0394 R 02		    MOV PN_X, 2 
+ 00A9  C6 06 0395 R 16		    MOV PN_Y, 22 
+ 00AE  C6 06 0396 R 0F		    MOV PN_ATTR, ATTR_TEXT 
+ 00B3  8D 36 045A R		    LEA SI, MSG_SCORE 
+ 00B7  E8 0288 R		    CALL PRINT_STR_AT 
+ 00BA  C6 06 0394 R 09		    MOV PN_X, 9 
+ 00BF  C6 06 0395 R 16		    MOV PN_Y, 22 
+ 00C4  C6 06 0396 R 0F		    MOV PN_ATTR, ATTR_TEXT 
+ 00C9  A1 0386 R		    MOV AX, SCORE 
+ 00CC  E8 02A5 R		    CALL PRINT_NUM_AT 
+				 
+ 00CF				WAIT_RESTART: 
+ 00CF  B4 00			    MOV AH, 00H 
+ 00D1  CD 16			    INT 16H 
+ 00D3  3C 1B			    CMP AL, 1BH 
+ 00D5  74 0E			    JE EXIT_GAME 
+ 00D7  3C 52			    CMP AL, 'R' 
+ 00D9  75 03			    JNE WR_NOT_R 
+ 00DB  E9 0012 R		    JMP NEW_GAME 
+ 00DE				WR_NOT_R: 
+ 00DE  3C 72			    CMP AL, 'r' 
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:45:59
+                                                             Page     1-5
+
+
+ 00E0  75 ED			    JNE WAIT_RESTART 
+ 00E2  E9 0012 R		    JMP NEW_GAME 
+				 
+ 00E5				EXIT_GAME: 
+ 00E5  B4 01			    MOV AH, 01H 
+ 00E7  B9 0607			    MOV CX, 0607H 
+ 00EA  CD 10			    INT 10H 
+ 00EC  B8 4C00			    MOV AX, 4C00H 
+ 00EF  CD 21			    INT 21H 
+ 00F1				MAIN ENDP 
+				 
+				;----------------------------------------------
+				------------- 
+				; SETUP: clear screen, draw board, initialize s
+				nake/food. 
+				;----------------------------------------------
+				------------- 
+ 00F1				SETUP PROC NEAR 
+ 00F1  B8 0003			    MOV AX, 0003H 
+ 00F4  CD 10			    INT 10H 
+ 00F6  B4 01			    MOV AH, 01H 
+ 00F8  B9 2000			    MOV CX, 2000H               ; hide cursor 
+ 00FB  CD 10			    INT 10H 
+ 00FD  B8 B800			    MOV AX, 0B800H 
+ 0100  8E C0			    MOV ES, AX 
+				 
+ 0102  E8 01C3 R		    CALL DRAW_BOARD 
+				 
+ 0105  C6 06 0394 R 02		    MOV PN_X, 2 
+ 010A  C6 06 0395 R 00		    MOV PN_Y, 0 
+ 010F  C6 06 0396 R 0F		    MOV PN_ATTR, ATTR_TEXT 
+ 0114  8D 36 0397 R		    LEA SI, TITLE_STR 
+ 0118  E8 0288 R		    CALL PRINT_STR_AT 
+				 
+ 011B  C6 06 0394 R 02		    MOV PN_X, 2 
+ 0120  C6 06 0395 R 01		    MOV PN_Y, 1 
+ 0125  8D 36 03B4 R		    LEA SI, LBL_SCORE 
+ 0129  E8 0288 R		    CALL PRINT_STR_AT 
+ 012C  C6 06 0394 R 0D		    MOV PN_X, 13 
+ 0131  8D 36 03BC R		    LEA SI, LBL_LEN 
+ 0135  E8 0288 R		    CALL PRINT_STR_AT 
+ 0138  C6 06 0394 R 1C		    MOV PN_X, 28 
+ 013D  8D 36 03C7 R		    LEA SI, LBL_CTRL 
+ 0141  E8 0288 R		    CALL PRINT_STR_AT 
+				 
+ 0144  C7 06 0384 R 0003	    MOV LEN, 3 
+ 014A  C7 06 0386 R 0000	    MOV SCORE, 0 
+ 0150  C6 06 0388 R 01		    MOV DIR, 1 
+				 
+ 0155  B0 08			    MOV AL, START_X 
+ 0157  B4 07			    MOV AH, START_Y 
+ 0159  A2 0000 R		    MOV SX[0], AL 
+ 015C  88 26 01C2 R		    MOV SY[0], AH 
+ 0160  FE C8			    DEC AL 
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:45:59
+                                                             Page     1-6
+
+
+ 0162  A2 0001 R		    MOV SX[1], AL 
+ 0165  88 26 01C3 R		    MOV SY[1], AH 
+ 0169  FE C8			    DEC AL 
+ 016B  A2 0002 R		    MOV SX[2], AL 
+ 016E  88 26 01C4 R		    MOV SY[2], AH 
+				 
+ 0172  B0 0C			    MOV AL, START_FOOD_X 
+ 0174  A2 0389 R		    MOV FOODX, AL 
+ 0177  B0 07			    MOV AL, START_Y 
+ 0179  A2 038A R		    MOV FOODY, AL 
+				 
+ 017C  C6 06 0394 R 09		    MOV PN_X, 9 
+ 0181  C6 06 0395 R 01		    MOV PN_Y, 1 
+ 0186  C6 06 0396 R 0F		    MOV PN_ATTR, ATTR_TEXT 
+ 018B  A1 0386 R		    MOV AX, SCORE 
+ 018E  E8 02A5 R		    CALL PRINT_NUM_AT 
+ 0191  C6 06 0394 R 17		    MOV PN_X, 23 
+ 0196  C6 06 0395 R 01		    MOV PN_Y, 1 
+ 019B  C6 06 0396 R 0F		    MOV PN_ATTR, ATTR_TEXT 
+ 01A0  A1 0384 R		    MOV AX, LEN 
+ 01A3  E8 02A5 R		    CALL PRINT_NUM_AT 
+				 
+ 01A6  E8 0227 R		    CALL DRAW_SNAKE 
+ 01A9  E8 0248 R		    CALL DRAW_FOOD 
+				 
+ 01AC  C6 06 0394 R 02		    MOV PN_X, 2 
+ 01B1  C6 06 0395 R 15		    MOV PN_Y, 21 
+ 01B6  C6 06 0396 R 0E		    MOV PN_ATTR, ATTR_MSG 
+ 01BB  8D 36 03E8 R		    LEA SI, MSG_START 
+ 01BF  E8 0288 R		    CALL PRINT_STR_AT 
+ 01C2  C3			    RET 
+ 01C3				SETUP ENDP 
+				 
+				;----------------------------------------------
+				------------- 
+				; DRAW_BOARD: border around the 30x15 play fiel
+				d. 
+				;----------------------------------------------
+				------------- 
+ 01C3				DRAW_BOARD PROC NEAR 
+				    ; top border 
+ 01C3  B7 03			    MOV BH, BOARD_ROW 
+ 01C5  B3 04			    MOV BL, BOARD_COL 
+ 01C7  B0 2B			    MOV AL, '+' 
+ 01C9  B4 0E			    MOV AH, ATTR_BORDER 
+ 01CB  E8 0269 R		    CALL PUT_AT 
+ 01CE  B9 001E			    MOV CX, MAP_W 
+ 01D1				DB_TOP: 
+ 01D1  FE C3			    INC BL 
+ 01D3  B0 2D			    MOV AL, '-' 
+ 01D5  B4 0E			    MOV AH, ATTR_BORDER 
+ 01D7  E8 0269 R		    CALL PUT_AT 
+ 01DA  E2 F5			    LOOP DB_TOP 
+ 01DC  FE C3			    INC BL 
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:45:59
+                                                             Page     1-7
+
+
+ 01DE  B0 2B			    MOV AL, '+' 
+ 01E0  B4 0E			    MOV AH, ATTR_BORDER 
+ 01E2  E8 0269 R		    CALL PUT_AT 
+				 
+				    ; bottom border 
+ 01E5  B7 13			    MOV BH, BOARD_ROW+MAP_H+1 
+ 01E7  B3 04			    MOV BL, BOARD_COL 
+ 01E9  B0 2B			    MOV AL, '+' 
+ 01EB  B4 0E			    MOV AH, ATTR_BORDER 
+ 01ED  E8 0269 R		    CALL PUT_AT 
+ 01F0  B9 001E			    MOV CX, MAP_W 
+ 01F3				DB_BOT: 
+ 01F3  FE C3			    INC BL 
+ 01F5  B0 2D			    MOV AL, '-' 
+ 01F7  B4 0E			    MOV AH, ATTR_BORDER 
+ 01F9  E8 0269 R		    CALL PUT_AT 
+ 01FC  E2 F5			    LOOP DB_BOT 
+ 01FE  FE C3			    INC BL 
+ 0200  B0 2B			    MOV AL, '+' 
+ 0202  B4 0E			    MOV AH, ATTR_BORDER 
+ 0204  E8 0269 R		    CALL PUT_AT 
+				 
+				    ; left and right sides 
+ 0207  BE 0004			    MOV SI, BOARD_ROW+1 
+ 020A  B9 000F			    MOV CX, MAP_H 
+ 020D				DB_SIDE: 
+ 020D  8B DE			    MOV BX, SI 
+ 020F  8A FB			    MOV BH, BL 
+ 0211  B3 04			    MOV BL, BOARD_COL 
+ 0213  B0 7C			    MOV AL, '|' 
+ 0215  B4 0E			    MOV AH, ATTR_BORDER 
+ 0217  E8 0269 R		    CALL PUT_AT 
+ 021A  B3 23			    MOV BL, BOARD_COL+MAP_W+1 
+ 021C  B0 7C			    MOV AL, '|' 
+ 021E  B4 0E			    MOV AH, ATTR_BORDER 
+ 0220  E8 0269 R		    CALL PUT_AT 
+ 0223  46			    INC SI 
+ 0224  E2 E7			    LOOP DB_SIDE 
+ 0226  C3			    RET 
+ 0227				DRAW_BOARD ENDP 
+				 
+				;----------------------------------------------
+				------------- 
+				; DRAW_SNAKE: draw all body segments; head is i
+				ndex 0. 
+				;----------------------------------------------
+				------------- 
+ 0227				DRAW_SNAKE PROC NEAR 
+ 0227  8B 0E 0384 R		    MOV CX, LEN 
+ 022B  33 F6			    XOR SI, SI 
+ 022D				DS_LOOP: 
+ 022D  8A 84 0000 R		    MOV AL, SX[SI] 
+ 0231  8A A4 01C2 R		    MOV AH, SY[SI] 
+ 0235  B2 6F			    MOV DL, 'o' 
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:45:59
+                                                             Page     1-8
+
+
+ 0237  B6 0A			    MOV DH, ATTR_BODY 
+ 0239  85 F6			    TEST SI, SI 
+ 023B  75 04			    JNZ DS_DRAW 
+ 023D  B2 40			    MOV DL, '@' 
+ 023F  B6 0B			    MOV DH, ATTR_HEAD 
+ 0241				DS_DRAW: 
+ 0241  E8 0257 R		    CALL DRAW_CELL 
+ 0244  46			    INC SI 
+ 0245  E2 E6			    LOOP DS_LOOP 
+ 0247  C3			    RET 
+ 0248				DRAW_SNAKE ENDP 
+				 
+				;----------------------------------------------
+				------------- 
+				; DRAW_FOOD: draw one '*' at FOODX/FOODY. 
+				;----------------------------------------------
+				------------- 
+ 0248				DRAW_FOOD PROC NEAR 
+ 0248  A0 0389 R		    MOV AL, FOODX 
+ 024B  8A 26 038A R		    MOV AH, FOODY 
+ 024F  B2 2A			    MOV DL, '*' 
+ 0251  B6 0C			    MOV DH, ATTR_FOOD 
+ 0253  E8 0257 R		    CALL DRAW_CELL 
+ 0256  C3			    RET 
+ 0257				DRAW_FOOD ENDP 
+				 
+				;----------------------------------------------
+				------------- 
+				; DRAW_CELL: AL=x(0..MAP_W-1), AH=y(0..MAP_H-1)
+				, 
+				;            DL=character, DH=attribute. 
+				;----------------------------------------------
+				------------- 
+ 0257				DRAW_CELL PROC NEAR 
+ 0257  8A D8			    MOV BL, AL 
+ 0259  80 C3 05			    ADD BL, INNER_COL 
+ 025C  8A FC			    MOV BH, AH 
+ 025E  80 C7 04			    ADD BH, INNER_ROW 
+ 0261  8A C2			    MOV AL, DL 
+ 0263  8A E6			    MOV AH, DH 
+ 0265  E8 0269 R		    CALL PUT_AT 
+ 0268  C3			    RET 
+ 0269				DRAW_CELL ENDP 
+				 
+				;----------------------------------------------
+				------------- 
+				; PUT_AT: write one character at screen (BL,BH)
+				. 
+				; Input: AL=char, AH=attr.  Uses ES=B800h. 
+				; Preserves AX, BX, CX; clobbers DI. 
+				;----------------------------------------------
+				------------- 
+ 0269				PUT_AT PROC NEAR 
+ 0269  50			    PUSH AX 
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:45:59
+                                                             Page     1-9
+
+
+ 026A  51			    PUSH CX 
+ 026B  8A C7			    MOV AL, BH 
+ 026D  32 E4			    XOR AH, AH 
+ 026F  B9 00A0			    MOV CX, 160 
+ 0272  F7 E1			    MUL CX                  ; AX = y*160 
+ 0274  8B CB			    MOV CX, BX 
+ 0276  B5 00			    MOV CH, 0 
+ 0278  D1 E1			    SHL CX, 1               ; CX = x*2 
+ 027A  03 C1			    ADD AX, CX 
+ 027C  8B F8			    MOV DI, AX 
+ 027E  59			    POP CX 
+ 027F  58			    POP AX 
+ 0280  26: 88 05		    MOV ES:[DI], AL 
+ 0283  26: 88 65 01		    MOV ES:[DI+1], AH 
+ 0287  C3			    RET 
+ 0288				PUT_AT ENDP 
+				 
+				;----------------------------------------------
+				------------- 
+				; PRINT_STR_AT: print '$'-terminated string at 
+				PN_X/PN_Y. 
+				;----------------------------------------------
+				------------- 
+ 0288				PRINT_STR_AT PROC NEAR 
+ 0288				PS_LOOP: 
+ 0288  8A 04			    MOV AL, [SI] 
+ 028A  3C 24			    CMP AL, '$' 
+ 028C  74 16			    JE PS_DONE 
+ 028E  8A 26 0396 R		    MOV AH, PN_ATTR 
+ 0292  8A 1E 0394 R		    MOV BL, PN_X 
+ 0296  8A 3E 0395 R		    MOV BH, PN_Y 
+ 029A  E8 0269 R		    CALL PUT_AT 
+ 029D  FE 06 0394 R		    INC PN_X 
+ 02A1  46			    INC SI 
+ 02A2  EB E4			    JMP PS_LOOP 
+ 02A4				PS_DONE: 
+ 02A4  C3			    RET 
+ 02A5				PRINT_STR_AT ENDP 
+				 
+				;----------------------------------------------
+				------------- 
+				; PRINT_NUM_AT: print AX in decimal at PN_X/PN_
+				Y. 
+				;----------------------------------------------
+				------------- 
+ 02A5				PRINT_NUM_AT PROC NEAR 
+ 02A5  50			    PUSH AX 
+ 02A6  53			    PUSH BX 
+ 02A7  51			    PUSH CX 
+ 02A8  52			    PUSH DX 
+ 02A9  56			    PUSH SI 
+ 02AA  57			    PUSH DI 
+ 02AB  55			    PUSH BP 
+				 
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:45:59
+                                                             Page     1-10
+
+
+ 02AC  33 C9			    XOR CX, CX 
+ 02AE  BB 000A			    MOV BX, 10 
+ 02B1				PNA_DIV: 
+ 02B1  33 D2			    XOR DX, DX 
+ 02B3  F7 F3			    DIV BX 
+ 02B5  52			    PUSH DX 
+ 02B6  41			    INC CX 
+ 02B7  85 C0			    TEST AX, AX 
+ 02B9  75 F6			    JNZ PNA_DIV 
+				 
+ 02BB  8B F1			    MOV SI, CX 
+ 02BD				PNA_OUT: 
+ 02BD  5A			    POP DX 
+ 02BE  80 C2 30			    ADD DL, '0' 
+ 02C1  8A C2			    MOV AL, DL 
+ 02C3  8A 26 0396 R		    MOV AH, PN_ATTR 
+ 02C7  8A 1E 0394 R		    MOV BL, PN_X 
+ 02CB  8A 3E 0395 R		    MOV BH, PN_Y 
+ 02CF  E8 0269 R		    CALL PUT_AT 
+ 02D2  FE 06 0394 R		    INC PN_X 
+ 02D6  4E			    DEC SI 
+ 02D7  75 E4			    JNZ PNA_OUT 
+				 
+ 02D9  5D			    POP BP 
+ 02DA  5F			    POP DI 
+ 02DB  5E			    POP SI 
+ 02DC  5A			    POP DX 
+ 02DD  59			    POP CX 
+ 02DE  5B			    POP BX 
+ 02DF  58			    POP AX 
+ 02E0  C3			    RET 
+ 02E1				PRINT_NUM_AT ENDP 
+				 
+				;----------------------------------------------
+				------------- 
+				; CLEAR_MSG: clear the message line (row 21). 
+				;----------------------------------------------
+				------------- 
+ 02E1				CLEAR_MSG PROC NEAR 
+ 02E1  C6 06 0394 R 02		    MOV PN_X, 2 
+ 02E6  C6 06 0395 R 15		    MOV PN_Y, 21 
+ 02EB  C6 06 0396 R 00		    MOV PN_ATTR, 0 
+ 02F0  8D 36 0462 R		    LEA SI, SPACES40 
+ 02F4  E8 0288 R		    CALL PRINT_STR_AT 
+ 02F7  C3			    RET 
+ 02F8				CLEAR_MSG ENDP 
+				 
+				;----------------------------------------------
+				------------- 
+				; RANDOM: 16-bit LCG, result in AX and SEED. 
+				;----------------------------------------------
+				------------- 
+ 02F8				RANDOM PROC NEAR 
+ 02F8  53			    PUSH BX 
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:45:59
+                                                             Page     1-11
+
+
+ 02F9  52			    PUSH DX 
+ 02FA  A1 038B R		    MOV AX, SEED 
+ 02FD  BB 6255			    MOV BX, 25173 
+ 0300  F7 E3			    MUL BX 
+ 0302  05 3619			    ADD AX, 13849 
+ 0305  A3 038B R		    MOV SEED, AX 
+ 0308  5A			    POP DX 
+ 0309  5B			    POP BX 
+ 030A  C3			    RET 
+ 030B				RANDOM ENDP 
+				 
+				;----------------------------------------------
+				------------- 
+				; CHECK_CELL: is (TMPX,TMPY) on the snake body?
+				 AL=1/0. 
+				; Preserves BX, CX, SI. 
+				;----------------------------------------------
+				------------- 
+ 030B				CHECK_CELL PROC NEAR 
+ 030B  53			    PUSH BX 
+ 030C  51			    PUSH CX 
+ 030D  56			    PUSH SI 
+ 030E  8B 0E 0384 R		    MOV CX, LEN 
+ 0312  33 F6			    XOR SI, SI 
+ 0314				CC_LOOP: 
+ 0314  A0 038D R		    MOV AL, TMPX 
+ 0317  3A 84 0000 R		    CMP AL, SX[SI] 
+ 031B  75 0E			    JNE CC_NEXT 
+ 031D  A0 038E R		    MOV AL, TMPY 
+ 0320  3A 84 01C2 R		    CMP AL, SY[SI] 
+ 0324  75 05			    JNE CC_NEXT 
+ 0326  B0 01			    MOV AL, 1 
+ 0328  EB 06 90			    JMP CC_DONE 
+ 032B				CC_NEXT: 
+ 032B  46			    INC SI 
+ 032C  E2 E6			    LOOP CC_LOOP 
+ 032E  32 C0			    XOR AL, AL 
+ 0330				CC_DONE: 
+ 0330  5E			    POP SI 
+ 0331  59			    POP CX 
+ 0332  5B			    POP BX 
+ 0333  C3			    RET 
+ 0334				CHECK_CELL ENDP 
+				 
+				;----------------------------------------------
+				------------- 
+				; GENERATE_FOOD: choose a free cell, set FOODX/
+				FOODY, draw. 
+				; Returns AL=0 on success, AL=2 if the board is
+				 full (win). 
+				;----------------------------------------------
+				------------- 
+ 0334				GENERATE_FOOD PROC NEAR 
+ 0334  A1 0384 R		    MOV AX, LEN 
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:45:59
+                                                             Page     1-12
+
+
+ 0337  3D 01C2			    CMP AX, MAXLEN 
+ 033A  73 61			    JAE GF_WIN 
+				 
+ 033C  B9 00C8			    MOV CX, 200 
+ 033F				GF_TRY: 
+ 033F  E8 02F8 R		    CALL RANDOM 
+ 0342  33 D2			    XOR DX, DX 
+ 0344  BB 001E			    MOV BX, MAP_W 
+ 0347  F7 F3			    DIV BX 
+ 0349  88 16 038D R		    MOV TMPX, DL 
+ 034D  33 D2			    XOR DX, DX 
+ 034F  BB 000F			    MOV BX, MAP_H 
+ 0352  F7 F3			    DIV BX 
+ 0354  88 16 038E R		    MOV TMPY, DL 
+				 
+ 0358  E8 030B R		    CALL CHECK_CELL 
+ 035B  3C 00			    CMP AL, 0 
+ 035D  74 2C			    JE GF_PLACE 
+ 035F  E2 DE			    LOOP GF_TRY 
+				 
+				    ; fallback: scan every cell for a free one 
+ 0361  C6 06 038E R 00		    MOV TMPY, 0 
+ 0366				GF_SCAN_Y: 
+ 0366  C6 06 038D R 00		    MOV TMPX, 0 
+ 036B				GF_SCAN_X: 
+ 036B  E8 030B R		    CALL CHECK_CELL 
+ 036E  3C 00			    CMP AL, 0 
+ 0370  74 19			    JE GF_PLACE 
+ 0372  FE 06 038D R		    INC TMPX 
+ 0376  80 3E 038D R 1E		    CMP TMPX, MAP_W 
+ 037B  72 EE			    JB GF_SCAN_X 
+ 037D  FE 06 038E R		    INC TMPY 
+ 0381  80 3E 038E R 0F		    CMP TMPY, MAP_H 
+ 0386  72 DE			    JB GF_SCAN_Y 
+ 0388  EB 13 90			    JMP GF_WIN 
+				 
+ 038B				GF_PLACE: 
+ 038B  A0 038D R		    MOV AL, TMPX 
+ 038E  A2 0389 R		    MOV FOODX, AL 
+ 0391  A0 038E R		    MOV AL, TMPY 
+ 0394  A2 038A R		    MOV FOODY, AL 
+ 0397  E8 0248 R		    CALL DRAW_FOOD 
+ 039A  32 C0			    XOR AL, AL 
+ 039C  C3			    RET 
+				 
+ 039D				GF_WIN: 
+ 039D  B0 02			    MOV AL, 2 
+ 039F  C3			    RET 
+ 03A0				GENERATE_FOOD ENDP 
+				 
+				;----------------------------------------------
+				------------- 
+				; MOVE_SNAKE: move one step. 
+				; Returns AL=0 continue, 1 game over, 2 win. 
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:45:59
+                                                             Page     1-13
+
+
+				;----------------------------------------------
+				------------- 
+ 03A0				MOVE_SNAKE PROC NEAR 
+				    ; compute new head into TMPX/TMPY 
+ 03A0  A0 0000 R		    MOV AL, SX[0] 
+ 03A3  8A 26 01C2 R		    MOV AH, SY[0] 
+ 03A7  80 3E 0388 R 00		    CMP DIR, 0 
+ 03AC  74 13			    JE MS_UP 
+ 03AE  80 3E 0388 R 02		    CMP DIR, 2 
+ 03B3  74 11			    JE MS_DOWN 
+ 03B5  80 3E 0388 R 03		    CMP DIR, 3 
+ 03BA  74 0F			    JE MS_LEFT 
+ 03BC  FE C0			    INC AL 
+ 03BE  EB 0D 90			    JMP MS_NEW 
+ 03C1				MS_UP: 
+ 03C1  FE CC			    DEC AH 
+ 03C3  EB 08 90			    JMP MS_NEW 
+ 03C6				MS_DOWN: 
+ 03C6  FE C4			    INC AH 
+ 03C8  EB 03 90			    JMP MS_NEW 
+ 03CB				MS_LEFT: 
+ 03CB  FE C8			    DEC AL 
+				 
+ 03CD				MS_NEW: 
+ 03CD  A2 038D R		    MOV TMPX, AL 
+ 03D0  88 26 038E R		    MOV TMPY, AH 
+				 
+				    ; wall / border 
+ 03D4  3C 1E			    CMP AL, MAP_W 
+ 03D6  72 03			    JB MS_IN_X 
+ 03D8  E9 04CC R		    JMP MS_OVER 
+ 03DB				MS_IN_X: 
+ 03DB  80 FC 0F			    CMP AH, MAP_H 
+ 03DE  72 03			    JB MS_IN_Y 
+ 03E0  E9 04CC R		    JMP MS_OVER 
+ 03E3				MS_IN_Y: 
+				 
+				    ; self collision 
+ 03E3  E8 030B R		    CALL CHECK_CELL 
+ 03E6  3C 01			    CMP AL, 1 
+ 03E8  75 03			    JNE MS_NO_HIT 
+ 03EA  E9 04CC R		    JMP MS_OVER 
+ 03ED				MS_NO_HIT: 
+				 
+				    ; save old head and old tail 
+ 03ED  A0 0000 R		    MOV AL, SX[0] 
+ 03F0  A2 0391 R		    MOV OLDHX, AL 
+ 03F3  A0 01C2 R		    MOV AL, SY[0] 
+ 03F6  A2 0392 R		    MOV OLDHY, AL 
+ 03F9  8B 1E 0384 R		    MOV BX, LEN 
+ 03FD  4B			    DEC BX 
+ 03FE  8A 87 0000 R		    MOV AL, SX[BX] 
+ 0402  A2 038F R		    MOV OLDX, AL 
+ 0405  8A 87 01C2 R		    MOV AL, SY[BX] 
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:45:59
+                                                             Page     1-14
+
+
+ 0409  A2 0390 R		    MOV OLDY, AL 
+				 
+				    ; did we eat the food? 
+ 040C  C6 06 0393 R 00		    MOV EATEN, 0 
+ 0411  A0 038D R		    MOV AL, TMPX 
+ 0414  3A 06 0389 R		    CMP AL, FOODX 
+ 0418  75 16			    JNE MS_SHIFT 
+ 041A  A0 038E R		    MOV AL, TMPY 
+ 041D  3A 06 038A R		    CMP AL, FOODY 
+ 0421  75 0D			    JNE MS_SHIFT 
+ 0423  C6 06 0393 R 01		    MOV EATEN, 1 
+ 0428  FF 06 0386 R		    INC SCORE 
+ 042C  FF 06 0384 R		    INC LEN 
+				 
+ 0430				MS_SHIFT: 
+				    ; shift body: body[LEN-1] .. body[1] = body
+				[LEN-2] .. body[0] 
+ 0430  8B 0E 0384 R		    MOV CX, LEN 
+ 0434  49			    DEC CX 
+ 0435  74 15			    JZ MS_NO_SHIFT 
+ 0437  8B F1			    MOV SI, CX 
+ 0439				MS_SHIFT_LOOP: 
+ 0439  8A 84 FFFF R		    MOV AL, SX[SI-1] 
+ 043D  88 84 0000 R		    MOV SX[SI], AL 
+ 0441  8A 84 01C1 R		    MOV AL, SY[SI-1] 
+ 0445  88 84 01C2 R		    MOV SY[SI], AL 
+ 0449  4E			    DEC SI 
+ 044A  75 ED			    JNZ MS_SHIFT_LOOP 
+				 
+ 044C				MS_NO_SHIFT: 
+ 044C  A0 038D R		    MOV AL, TMPX 
+ 044F  A2 0000 R		    MOV SX[0], AL 
+ 0452  A0 038E R		    MOV AL, TMPY 
+ 0455  A2 01C2 R		    MOV SY[0], AL 
+				 
+				    ; erase old tail if not growing 
+ 0458  80 3E 0393 R 00		    CMP EATEN, 0 
+ 045D  75 0E			    JNE MS_NO_CLEAR 
+ 045F  A0 038F R		    MOV AL, OLDX 
+ 0462  8A 26 0390 R		    MOV AH, OLDY 
+ 0466  B2 20			    MOV DL, ' ' 
+ 0468  B6 00			    MOV DH, 0 
+ 046A  E8 0257 R		    CALL DRAW_CELL 
+				 
+ 046D				MS_NO_CLEAR: 
+				    ; old head becomes body 
+ 046D  A0 0391 R		    MOV AL, OLDHX 
+ 0470  8A 26 0392 R		    MOV AH, OLDHY 
+ 0474  B2 6F			    MOV DL, 'o' 
+ 0476  B6 0A			    MOV DH, ATTR_BODY 
+ 0478  E8 0257 R		    CALL DRAW_CELL 
+				 
+				    ; draw new head 
+ 047B  A0 038D R		    MOV AL, TMPX 
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:45:59
+                                                             Page     1-15
+
+
+ 047E  8A 26 038E R		    MOV AH, TMPY 
+ 0482  B2 40			    MOV DL, '@' 
+ 0484  B6 0B			    MOV DH, ATTR_HEAD 
+ 0486  E8 0257 R		    CALL DRAW_CELL 
+				 
+				    ; if eating: update score/length and place 
+				new food 
+ 0489  80 3E 0393 R 00		    CMP EATEN, 0 
+ 048E  74 39			    JE MS_CONT 
+				 
+ 0490  C6 06 0394 R 09		    MOV PN_X, 9 
+ 0495  C6 06 0395 R 01		    MOV PN_Y, 1 
+ 049A  C6 06 0396 R 0F		    MOV PN_ATTR, ATTR_TEXT 
+ 049F  A1 0386 R		    MOV AX, SCORE 
+ 04A2  E8 02A5 R		    CALL PRINT_NUM_AT 
+ 04A5  C6 06 0394 R 17		    MOV PN_X, 23 
+ 04AA  C6 06 0395 R 01		    MOV PN_Y, 1 
+ 04AF  C6 06 0396 R 0F		    MOV PN_ATTR, ATTR_TEXT 
+ 04B4  A1 0384 R		    MOV AX, LEN 
+ 04B7  E8 02A5 R		    CALL PRINT_NUM_AT 
+				 
+ 04BA  A1 0384 R		    MOV AX, LEN 
+ 04BD  3D 01C2			    CMP AX, MAXLEN 
+ 04C0  73 0D			    JAE MS_WIN 
+				 
+ 04C2  E8 0334 R		    CALL GENERATE_FOOD 
+ 04C5  3C 02			    CMP AL, 2 
+ 04C7  74 06			    JE MS_WIN 
+				 
+ 04C9				MS_CONT: 
+ 04C9  32 C0			    XOR AL, AL 
+ 04CB  C3			    RET 
+ 04CC				MS_OVER: 
+ 04CC  B0 01			    MOV AL, 1 
+ 04CE  C3			    RET 
+ 04CF				MS_WIN: 
+ 04CF  B0 02			    MOV AL, 2 
+ 04D1  C3			    RET 
+ 04D2				MOVE_SNAKE ENDP 
+				 
+				;----------------------------------------------
+				------------- 
+				; POLL_KEY: non-blocking INT 16H. Returns AL=AS
+				CII, AH=scan; 
+				;           AL=0 if no key. 
+				;----------------------------------------------
+				------------- 
+ 04D2				POLL_KEY PROC NEAR 
+ 04D2  B4 01			    MOV AH, 01H 
+ 04D4  CD 16			    INT 16H 
+ 04D6  74 05			    JZ PK_NONE 
+ 04D8  B4 00			    MOV AH, 00H 
+ 04DA  CD 16			    INT 16H 
+ 04DC  C3			    RET 
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:45:59
+                                                             Page     1-16
+
+
+ 04DD				PK_NONE: 
+ 04DD  33 C0			    XOR AX, AX 
+ 04DF  C3			    RET 
+ 04E0				POLL_KEY ENDP 
+				 
+				;----------------------------------------------
+				------------- 
+				; UPDATE_DIR: apply arrow keys / W,A,S,D; ignor
+				e opposites. 
+				;----------------------------------------------
+				------------- 
+ 04E0				UPDATE_DIR PROC NEAR 
+ 04E0  80 FC 48			    CMP AH, 48H 
+ 04E3  74 30			    JE UD_UP 
+ 04E5  80 FC 50			    CMP AH, 50H 
+ 04E8  74 3A			    JE UD_DOWN 
+ 04EA  80 FC 4B			    CMP AH, 4BH 
+ 04ED  74 44			    JE UD_LEFT 
+ 04EF  80 FC 4D			    CMP AH, 4DH 
+ 04F2  74 4E			    JE UD_RIGHT 
+ 04F4  3C 77			    CMP AL, 'w' 
+ 04F6  74 1D			    JE UD_UP 
+ 04F8  3C 57			    CMP AL, 'W' 
+ 04FA  74 19			    JE UD_UP 
+ 04FC  3C 73			    CMP AL, 's' 
+ 04FE  74 24			    JE UD_DOWN 
+ 0500  3C 53			    CMP AL, 'S' 
+ 0502  74 20			    JE UD_DOWN 
+ 0504  3C 61			    CMP AL, 'a' 
+ 0506  74 2B			    JE UD_LEFT 
+ 0508  3C 41			    CMP AL, 'A' 
+ 050A  74 27			    JE UD_LEFT 
+ 050C  3C 64			    CMP AL, 'd' 
+ 050E  74 32			    JE UD_RIGHT 
+ 0510  3C 44			    CMP AL, 'D' 
+ 0512  74 2E			    JE UD_RIGHT 
+ 0514  C3			    RET 
+				 
+ 0515				UD_UP: 
+ 0515  80 3E 0388 R 02		    CMP DIR, 2 
+ 051A  74 32			    JE UD_DONE 
+ 051C  C6 06 0388 R 00		    MOV DIR, 0 
+ 0521  EB 2B 90			    JMP UD_DONE 
+ 0524				UD_DOWN: 
+ 0524  80 3E 0388 R 00		    CMP DIR, 0 
+ 0529  74 23			    JE UD_DONE 
+ 052B  C6 06 0388 R 02		    MOV DIR, 2 
+ 0530  EB 1C 90			    JMP UD_DONE 
+ 0533				UD_LEFT: 
+ 0533  80 3E 0388 R 01		    CMP DIR, 1 
+ 0538  74 14			    JE UD_DONE 
+ 053A  C6 06 0388 R 03		    MOV DIR, 3 
+ 053F  EB 0D 90			    JMP UD_DONE 
+ 0542				UD_RIGHT: 
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:45:59
+                                                             Page     1-17
+
+
+ 0542  80 3E 0388 R 03		    CMP DIR, 3 
+ 0547  74 05			    JE UD_DONE 
+ 0549  C6 06 0388 R 01		    MOV DIR, 1 
+ 054E				UD_DONE: 
+ 054E  C3			    RET 
+ 054F				UPDATE_DIR ENDP 
+				 
+				;----------------------------------------------
+				------------- 
+				; DELAY: ~200 ms using BIOS INT 15H AH=86H. 
+				;----------------------------------------------
+				------------- 
+ 054F				DELAY PROC NEAR 
+ 054F  B9 0003			    MOV CX, 3 
+ 0552  BA 0D40			    MOV DX, 0D40H 
+ 0555  B4 86			    MOV AH, 86H 
+ 0557  CD 15			    INT 15H 
+ 0559  C3			    RET 
+ 055A				DELAY ENDP 
+				 
+ 055A				END MAIN 
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:45:59
+                                                             Symbols-1
+
+
+Segments and Groups:
+
+                N a m e         	Length	 Align	Combine Class
+
+DGROUP . . . . . . . . . . . . .  	GROUP
+  _DATA  . . . . . . . . . . . .  	048B	WORD	PUBLIC	'DATA'
+  STACK  . . . . . . . . . . . .  	0200	PARA	STACK	'STACK'
+_TEXT  . . . . . . . . . . . . .  	055A	WORD	PUBLIC	'CODE'
+
+Symbols:            
+
+                N a m e         	Type	 Value	 Attr
+
+ATTR_BODY  . . . . . . . . . . .  	NUMBER	000A	
+ATTR_BORDER  . . . . . . . . . .  	NUMBER	000E	
+ATTR_FOOD  . . . . . . . . . . .  	NUMBER	000C	
+ATTR_HEAD  . . . . . . . . . . .  	NUMBER	000B	
+ATTR_MSG . . . . . . . . . . . .  	NUMBER	000E	
+ATTR_TEXT  . . . . . . . . . . .  	NUMBER	000F	
+
+BOARD_COL  . . . . . . . . . . .  	NUMBER	0004	
+BOARD_ROW  . . . . . . . . . . .  	NUMBER	0003	
+
+CC_DONE  . . . . . . . . . . . .  	L NEAR	0330	_TEXT
+CC_LOOP  . . . . . . . . . . . .  	L NEAR	0314	_TEXT
+CC_NEXT  . . . . . . . . . . . .  	L NEAR	032B	_TEXT
+CHECK_CELL . . . . . . . . . . .  	N PROC	030B	_TEXT	Length = 0029
+CLEAR_MSG  . . . . . . . . . . .  	N PROC	02E1	_TEXT	Length = 0017
+
+DB_BOT . . . . . . . . . . . . .  	L NEAR	01F3	_TEXT
+DB_SIDE  . . . . . . . . . . . .  	L NEAR	020D	_TEXT
+DB_TOP . . . . . . . . . . . . .  	L NEAR	01D1	_TEXT
+DELAY  . . . . . . . . . . . . .  	N PROC	054F	_TEXT	Length = 000B
+DIR  . . . . . . . . . . . . . .  	L BYTE	0388	_DATA
+DO_PAUSE . . . . . . . . . . . .  	L NEAR	0048	_TEXT
+DRAW_BOARD . . . . . . . . . . .  	N PROC	01C3	_TEXT	Length = 0064
+DRAW_CELL  . . . . . . . . . . .  	N PROC	0257	_TEXT	Length = 0012
+DRAW_FOOD  . . . . . . . . . . .  	N PROC	0248	_TEXT	Length = 000F
+DRAW_SNAKE . . . . . . . . . . .  	N PROC	0227	_TEXT	Length = 0021
+DS_DRAW  . . . . . . . . . . . .  	L NEAR	0241	_TEXT
+DS_LOOP  . . . . . . . . . . . .  	L NEAR	022D	_TEXT
+
+EATEN  . . . . . . . . . . . . .  	L BYTE	0393	_DATA
+EXIT_GAME  . . . . . . . . . . .  	L NEAR	00E5	_TEXT
+
+FOODX  . . . . . . . . . . . . .  	L BYTE	0389	_DATA
+FOODY  . . . . . . . . . . . . .  	L BYTE	038A	_DATA
+
+GAME_LOOP  . . . . . . . . . . .  	L NEAR	0023	_TEXT
+GENERATE_FOOD  . . . . . . . . .  	N PROC	0334	_TEXT	Length = 006C
+GF_PLACE . . . . . . . . . . . .  	L NEAR	038B	_TEXT
+GF_SCAN_X  . . . . . . . . . . .  	L NEAR	036B	_TEXT
+GF_SCAN_Y  . . . . . . . . . . .  	L NEAR	0366	_TEXT
+GF_TRY . . . . . . . . . . . . .  	L NEAR	033F	_TEXT
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:45:59
+                                                             Symbols-2
+
+
+GF_WIN . . . . . . . . . . . . .  	L NEAR	039D	_TEXT
+
+INNER_COL  . . . . . . . . . . .  	NUMBER	0005	
+INNER_ROW  . . . . . . . . . . .  	NUMBER	0004	
+
+LBL_CTRL . . . . . . . . . . . .  	L BYTE	03C7	_DATA
+LBL_LEN  . . . . . . . . . . . .  	L BYTE	03BC	_DATA
+LBL_SCORE  . . . . . . . . . . .  	L BYTE	03B4	_DATA
+LEN  . . . . . . . . . . . . . .  	L WORD	0384	_DATA
+LOOP_NOT_ESC . . . . . . . . . .  	L NEAR	0030	_TEXT
+
+MAIN . . . . . . . . . . . . . .  	N PROC	0000	_TEXT	Length = 00F1
+MAP_H  . . . . . . . . . . . . .  	NUMBER	000F	
+MAP_W  . . . . . . . . . . . . .  	NUMBER	001E	
+MAXLEN . . . . . . . . . . . . .  	NUMBER	01C2	
+MOVE_SNAKE . . . . . . . . . . .  	N PROC	03A0	_TEXT	Length = 0132
+MSG_OVER . . . . . . . . . . . .  	L BYTE	041C	_DATA
+MSG_PAUSE  . . . . . . . . . . .  	L BYTE	03FF	_DATA
+MSG_SCORE  . . . . . . . . . . .  	L BYTE	045A	_DATA
+MSG_START  . . . . . . . . . . .  	L BYTE	03E8	_DATA
+MSG_WIN  . . . . . . . . . . . .  	L BYTE	043C	_DATA
+MS_CONT  . . . . . . . . . . . .  	L NEAR	04C9	_TEXT
+MS_DOWN  . . . . . . . . . . . .  	L NEAR	03C6	_TEXT
+MS_IN_X  . . . . . . . . . . . .  	L NEAR	03DB	_TEXT
+MS_IN_Y  . . . . . . . . . . . .  	L NEAR	03E3	_TEXT
+MS_LEFT  . . . . . . . . . . . .  	L NEAR	03CB	_TEXT
+MS_NEW . . . . . . . . . . . . .  	L NEAR	03CD	_TEXT
+MS_NO_CLEAR  . . . . . . . . . .  	L NEAR	046D	_TEXT
+MS_NO_HIT  . . . . . . . . . . .  	L NEAR	03ED	_TEXT
+MS_NO_SHIFT  . . . . . . . . . .  	L NEAR	044C	_TEXT
+MS_OVER  . . . . . . . . . . . .  	L NEAR	04CC	_TEXT
+MS_SHIFT . . . . . . . . . . . .  	L NEAR	0430	_TEXT
+MS_SHIFT_LOOP  . . . . . . . . .  	L NEAR	0439	_TEXT
+MS_UP  . . . . . . . . . . . . .  	L NEAR	03C1	_TEXT
+MS_WIN . . . . . . . . . . . . .  	L NEAR	04CF	_TEXT
+
+NEW_GAME . . . . . . . . . . . .  	L NEAR	0012	_TEXT
+
+OLDHX  . . . . . . . . . . . . .  	L BYTE	0391	_DATA
+OLDHY  . . . . . . . . . . . . .  	L BYTE	0392	_DATA
+OLDX . . . . . . . . . . . . . .  	L BYTE	038F	_DATA
+OLDY . . . . . . . . . . . . . .  	L BYTE	0390	_DATA
+ON_OVER  . . . . . . . . . . . .  	L NEAR	0075	_TEXT
+ON_WIN . . . . . . . . . . . . .  	L NEAR	008E	_TEXT
+
+PK_NONE  . . . . . . . . . . . .  	L NEAR	04DD	_TEXT
+PNA_DIV  . . . . . . . . . . . .  	L NEAR	02B1	_TEXT
+PNA_OUT  . . . . . . . . . . . .  	L NEAR	02BD	_TEXT
+PN_ATTR  . . . . . . . . . . . .  	L BYTE	0396	_DATA
+PN_X . . . . . . . . . . . . . .  	L BYTE	0394	_DATA
+PN_Y . . . . . . . . . . . . . .  	L BYTE	0395	_DATA
+POLL_KEY . . . . . . . . . . . .  	N PROC	04D2	_TEXT	Length = 000E
+PRINT_NUM_AT . . . . . . . . . .  	N PROC	02A5	_TEXT	Length = 003C
+PRINT_STR_AT . . . . . . . . . .  	N PROC	0288	_TEXT	Length = 001D
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:45:59
+                                                             Symbols-3
+
+
+PS_DONE  . . . . . . . . . . . .  	L NEAR	02A4	_TEXT
+PS_LOOP  . . . . . . . . . . . .  	L NEAR	0288	_TEXT
+PUT_AT . . . . . . . . . . . . .  	N PROC	0269	_TEXT	Length = 001F
+
+RANDOM . . . . . . . . . . . . .  	N PROC	02F8	_TEXT	Length = 0013
+
+SCORE  . . . . . . . . . . . . .  	L WORD	0386	_DATA
+SEED . . . . . . . . . . . . . .  	L WORD	038B	_DATA
+SETUP  . . . . . . . . . . . . .  	N PROC	00F1	_TEXT	Length = 00D2
+SHOW_SCORE_AND_WAIT  . . . . . .  	L NEAR	00A4	_TEXT
+SPACES40 . . . . . . . . . . . .  	L BYTE	0462	_DATA	Length = 0028
+START_FOOD_X . . . . . . . . . .  	NUMBER	000C	
+START_OK . . . . . . . . . . . .  	L NEAR	0020	_TEXT
+START_X  . . . . . . . . . . . .  	NUMBER	0008	
+START_Y  . . . . . . . . . . . .  	NUMBER	0007	
+SX . . . . . . . . . . . . . . .  	L BYTE	0000	_DATA	Length = 01C2
+SY . . . . . . . . . . . . . . .  	L BYTE	01C2	_DATA	Length = 01C2
+
+TITLE_STR  . . . . . . . . . . .  	L BYTE	0397	_DATA
+TMPX . . . . . . . . . . . . . .  	L BYTE	038D	_DATA
+TMPY . . . . . . . . . . . . . .  	L BYTE	038E	_DATA
+
+UD_DONE  . . . . . . . . . . . .  	L NEAR	054E	_TEXT
+UD_DOWN  . . . . . . . . . . . .  	L NEAR	0524	_TEXT
+UD_LEFT  . . . . . . . . . . . .  	L NEAR	0533	_TEXT
+UD_RIGHT . . . . . . . . . . . .  	L NEAR	0542	_TEXT
+UD_UP  . . . . . . . . . . . . .  	L NEAR	0515	_TEXT
+UNPAUSE  . . . . . . . . . . . .  	L NEAR	0070	_TEXT
+UPDATE_DIR . . . . . . . . . . .  	N PROC	04E0	_TEXT	Length = 006F
+
+WAIT_PAUSE . . . . . . . . . . .  	L NEAR	005E	_TEXT
+WAIT_RESTART . . . . . . . . . .  	L NEAR	00CF	_TEXT
+WR_NOT_R . . . . . . . . . . . .  	L NEAR	00DE	_TEXT
+
+@CODE  . . . . . . . . . . . . .  	TEXT  _TEXT		
+@CODESIZE  . . . . . . . . . . .  	TEXT  0		
+@DATASIZE  . . . . . . . . . . .  	TEXT  0		
+@FILENAME  . . . . . . . . . . .  	TEXT  snake		
+
+
+    793 Source  Lines
+    793 Total   Lines
+    125 Symbols
+
+  50854 + 449226 Bytes symbol space free
+
+      0 Warning Errors
+      0 Severe  Errors

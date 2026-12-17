@@ -1,0 +1,182 @@
+; =====================================================================
+; FIBC.C 的编译结果注释（Turbo C 2.01, small model, tcc -S）
+; _fib  地址：0000:01FA
+; _main 地址：0000:0299
+; res：DGROUP:_res，101 行 × 24 字节；flag：DGROUP:_flag
+; =====================================================================
+
+; ------------------------- void fib(int n) -------------------------
+_fib	proc	near
+	push	bp
+	mov	bp,sp
+	sub	sp,4                ; 局部变量 carry [bp-2]、s [bp-4]
+	push	si                  ; 保存 n（后面用 SI 保存 n）
+	push	di                  ; 保存循环变量 i（用 DI）
+	mov	si, word ptr [bp+4] ; n
+;	?debug	L 11
+	cmp	si,1
+	jg	@2
+	jmp	@1                  ; n <= 1 直接返回
+@2:
+;	?debug	L 13
+	cmp	byte ptr DGROUP:_flag[si],0 ; flag[n] != 0 ?
+	je	@3
+	jmp	@1                  ; 已经算过，直接返回
+@3:
+;	?debug	L 16
+	mov	ax,si
+	dec	ax
+	push	ax
+	call	near ptr _fib     ; fib(n-1)
+	pop	cx
+;	?debug	L 17
+	mov	ax,si
+	add	ax,-2
+	push	ax
+	call	near ptr _fib     ; fib(n-2)
+	pop	cx
+;	?debug	L 19
+	mov	word ptr [bp-2],0   ; carry = 0
+;	?debug	L 20
+	xor	di,di               ; i = 0
+	jmp	short @7
+
+@6:                             ; for (i=0; i<24; i++)
+;	?debug	L 21
+; ---- res[n-1][i]：行基址 (n-1)*24，加上列 i ----
+	mov	ax,si
+	dec	ax
+	mov	dx,24
+	mul	dx
+	mov	bx,ax
+	add	bx,di
+	mov	al,byte ptr DGROUP:_res[bx]
+	mov	ah,0
+	push	ax                  ; 暂存 res[n-1][i]
+; ---- res[n-2][i] ----
+	mov	ax,si
+	add	ax,-2
+	mov	dx,24
+	mul	dx
+	mov	bx,ax
+	add	bx,di
+	mov	al,byte ptr DGROUP:_res[bx]
+	mov	ah,0
+	pop	dx                  ; DX = res[n-1][i]
+	add	dx,ax               ; + res[n-2][i]
+	add	dx,word ptr [bp-2]  ; + carry
+	mov	word ptr [bp-4],dx  ; s = ...
+;	?debug	L 22
+; ---- res[n][i] = s % 10 ----
+	mov	ax,word ptr [bp-4]
+	mov	bx,10
+	cwd
+	idiv	bx                  ; DX = s % 10
+	mov	ax,si
+	mov	bx,24
+	push	dx
+	mul	bx                  ; AX = n*24
+	mov	bx,ax
+	add	bx,di
+	pop	ax
+	mov	byte ptr DGROUP:_res[bx],al
+;	?debug	L 23
+; ---- carry = s / 10 ----
+	mov	ax,word ptr [bp-4]
+	mov	bx,10
+	cwd
+	idiv	bx
+	mov	word ptr [bp-2],ax
+
+@5:
+	inc	di
+@7:
+	cmp	di,24
+	jl	@6
+
+@4:
+;	?debug	L 25
+	mov	byte ptr DGROUP:_flag[si],1 ; flag[n] = 1
+
+@1:
+;	?debug	L 26
+	pop	di
+	pop	si
+	mov	sp,bp
+	pop	bp
+	ret
+_fib	endp
+
+; ------------------------------ main --------------------------------
+_main	proc	near
+	push	bp
+	mov	bp,sp
+	sub	sp,2
+	push	si
+;	?debug	L 32
+	mov	byte ptr DGROUP:_res+24,1  ; res[1][0] = 1
+;	?debug	L 33
+	mov	byte ptr DGROUP:_flag,1    ; flag[0] = 1
+;	?debug	L 34
+	mov	byte ptr DGROUP:_flag+1,1  ; flag[1] = 1
+;	?debug	L 36
+	mov	ax,offset DGROUP:s@        ; "Please input n (1-100): "
+	push	ax
+	call	near ptr _printf
+	pop	cx
+;	?debug	L 37
+	lea	ax,word ptr [bp-2]         ; &n
+	push	ax
+	mov	ax,offset DGROUP:s@+25     ; "%d"
+	push	ax
+	call	near ptr _scanf
+	pop	cx
+	pop	cx
+;	?debug	L 38
+	cmp	word ptr [bp-2],1          ; n < 1 ?
+	jl	@10
+	cmp	word ptr [bp-2],100        ; n <= 100 ?
+	jle	@9
+@10:
+;	... 输出 Input error! 并返回 1 ...
+@9:
+;	?debug	L 43
+	push	word ptr [bp-2]
+	call	near ptr _fib
+	pop	cx
+
+; ---- 从最高位开始找第一个非零数字 ----
+;	?debug	L 45
+	mov	si,23
+	jmp	short @11
+@13:
+	dec	si
+@11:
+	or	si,si
+	jle	@14
+	mov	ax,word ptr [bp-2]
+	mov	dx,24
+	mul	dx
+	mov	bx,ax
+	add	bx,si
+	cmp	byte ptr DGROUP:_res[bx],0
+	je	@13
+@14:
+; ---- 从该位开始逐位 putchar ----
+; 每次取 res[n][i]：n*24 + i，取出字节后加 '0'
+; putchar 的缓冲代码与前面作业相同，此处略。
+;	?debug	L 50
+; putchar('\n')
+; 返回 0
+
+; =====================================================================
+; 要点：
+;   - fib 的递归结构与汇编版一致：n<=1 或 flag[n] 已置位就返回，
+;     否则先 fib(n-1)、fib(n-2)，再逐位相加并设置 flag[n]。
+;   - res 每行 24 字节，编译器把 res[n][i] 展开为 n*24 + i 的地址计算
+;     （MUL 24 / ADD）；carry 和 s 放在栈上的 [bp-2]/[bp-4]。
+;   - C 的 s % 10 和 s / 10 由 idiv 10 完成；汇编版用 CMP/SUB 和
+;     DL 进位标志手工处理。
+;   - C 源码更短，但反汇编比手写汇编长，因为编译器要保存栈帧、
+;     计算二维数组地址、调用库函数。
+; =====================================================================

@@ -1,0 +1,63 @@
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:28:22
+                                                             Page     1-1
+
+
+				; Manual fix for an out-of-range conditional ju
+				mp: 
+				; invert the condition and jump over a near JMP
+				. 
+				.MODEL SMALL 
+ 0000				.CODE 
+ 0000				MAIN PROC 
+ 0000  B8 0000			        MOV AX, 0 
+ 0003  3D 0000			        CMP AX, 0 
+ 0006  75 03			        JNE SKIP                ; opposite cond
+				ition 
+ 0008  E9 00D3 R		        JMP FAR_LABEL           ; near JMP (E9 
+				rel16) 
+ 000B				SKIP: 
+ 000B  00C8[			        DB 200 DUP (90H) 
+	   90			
+			 ]	
+				
+ 00D3				FAR_LABEL: 
+ 00D3  B8 4C00			        MOV AX, 4C00H 
+ 00D6  CD 21			        INT 21H 
+ 00D8				MAIN ENDP 
+ 00D8				END MAIN 
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:28:22
+                                                             Symbols-1
+
+
+Segments and Groups:
+
+                N a m e         	Length	 Align	Combine Class
+
+DGROUP . . . . . . . . . . . . .  	GROUP
+  _DATA  . . . . . . . . . . . .  	0000	WORD	PUBLIC	'DATA'
+_TEXT  . . . . . . . . . . . . .  	00D8	WORD	PUBLIC	'CODE'
+
+Symbols:            
+
+                N a m e         	Type	 Value	 Attr
+
+FAR_LABEL  . . . . . . . . . . .  	L NEAR	00D3	_TEXT
+
+MAIN . . . . . . . . . . . . . .  	N PROC	0000	_TEXT	Length = 00D8
+
+SKIP . . . . . . . . . . . . . .  	L NEAR	000B	_TEXT
+
+@CODE  . . . . . . . . . . . . .  	TEXT  _TEXT		
+@CODESIZE  . . . . . . . . . . .  	TEXT  0		
+@DATASIZE  . . . . . . . . . . .  	TEXT  0		
+@FILENAME  . . . . . . . . . . .  	TEXT  jumpfix		
+
+
+     16 Source  Lines
+     16 Total   Lines
+     16 Symbols
+
+  51072 + 465392 Bytes symbol space free
+
+      0 Warning Errors
+      0 Severe  Errors

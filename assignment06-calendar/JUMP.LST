@@ -1,0 +1,61 @@
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:28:22
+                                                             Page     1-1
+
+
+				; Test: a conditional jump whose target is fart
+				her than -128..+127. 
+				; MASM 5.0 may automatically extend the conditi
+				onal jump (invert the 
+				; condition and add a near JMP).  See JUMP.LST 
+				for the generated code. 
+				.MODEL SMALL 
+ 0000				.CODE 
+ 0000				MAIN PROC 
+ 0000  B8 0000			        MOV AX, 0 
+ 0003  3D 0000			        CMP AX, 0 
+ 0006  74 D0			        JE FAR_LABEL 
+jump.asm(9): error A2053: Jump out of range by 73 byte(s)
+ 0008  00C8[			        DB 200 DUP (90H)        ; 200 NOPs, far
+				 beyond a short jump 
+	   90			
+			 ]	
+				
+ 00D0				FAR_LABEL: 
+ 00D0  B8 4C00			        MOV AX, 4C00H 
+ 00D3  CD 21			        INT 21H 
+ 00D5				MAIN ENDP 
+ 00D5				END MAIN 
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:28:22
+                                                             Symbols-1
+
+
+Segments and Groups:
+
+                N a m e         	Length	 Align	Combine Class
+
+DGROUP . . . . . . . . . . . . .  	GROUP
+  _DATA  . . . . . . . . . . . .  	0000	WORD	PUBLIC	'DATA'
+_TEXT  . . . . . . . . . . . . .  	00D5	WORD	PUBLIC	'CODE'
+
+Symbols:            
+
+                N a m e         	Type	 Value	 Attr
+
+FAR_LABEL  . . . . . . . . . . .  	L NEAR	00D0	_TEXT
+
+MAIN . . . . . . . . . . . . . .  	N PROC	0000	_TEXT	Length = 00D5
+
+@CODE  . . . . . . . . . . . . .  	TEXT  _TEXT		
+@CODESIZE  . . . . . . . . . . .  	TEXT  0		
+@DATASIZE  . . . . . . . . . . .  	TEXT  0		
+@FILENAME  . . . . . . . . . . .  	TEXT  jump		
+
+
+     15 Source  Lines
+     15 Total   Lines
+     15 Symbols
+
+  51086 + 465378 Bytes symbol space free
+
+      0 Warning Errors
+      1 Severe  Errors

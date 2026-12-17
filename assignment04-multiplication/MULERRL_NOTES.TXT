@@ -1,0 +1,62 @@
+; =====================================================================
+; MULERRL.C 与 MULERRG.C 的对比：把 table 定义为局部数组
+; _main 地址同样是 0000:01FA（MULERRL.MAP）
+; 与全局版本的差异集中在函数入口和取数方式。
+; =====================================================================
+
+_main	proc	near
+	push	bp
+	mov	bp,sp
+	sub	sp,162              ; 在栈上分配 9*9*2 = 162 字节的局部数组
+	push	si                  ; 保存 i
+	push	di                  ; 保存 j
+
+	; ---- 把初始化数据复制到栈上的 table ----
+	push	ss
+	lea	ax,word ptr [bp-162] ; 目标：栈上的 table
+	push	ax
+	push	ds
+	mov	ax,offset DGROUP:d@  ; 源：数据段中的初始化常量
+	push	ax
+	mov	cx,162               ; 162 字节
+	call	far ptr SCOPY@       ; 远调用库函数完成复制
+
+	; ... printf("x y\n") 等与全局版本相同 ...
+
+@8:                                  ; 内层循环：取 table[i][j]
+	; ---- 地址计算与全局版本相同：i*18 + j*2 ----
+	mov	ax,si
+	mov	dx,18
+	mul	dx
+	mov	bx,ax
+	mov	ax,di
+	shl	ax,1
+	add	bx,ax
+
+	; ---- 但基址改成栈上的 table：[BP-162] ----
+	lea	ax,word ptr [bp-162]
+	add	bx,ax
+	mov	ax,word ptr [bx]     ; 从栈上的局部数组取数
+
+	; ... 计算期望值并比较，逻辑与全局版本相同 ...
+
+; 函数返回前：ADD SP,162 由 MOV SP,BP 隐含完成
+	pop	di
+	pop	si
+	mov	sp,bp
+	pop	bp
+	ret
+_main	endp
+
+; =====================================================================
+; 对比总结：
+;   全局 table：位于 _DATA，加载时已初始化；取数使用
+;              MOV AX, DGROUP:_table[BX]（基址 0194H），无栈分配；
+;   局部 table：位于栈帧 [BP-162]，进入函数时 SUB SP,162，
+;              并用 SCOPY@ 从只读初始化常量复制 162 字节；
+;              取数使用 LEA AX,[BP-162]; ADD BX,AX; MOV AX,[BX]。
+;
+; 局部版本的优点：数据随函数调用创建、返回时自动消失，可重入；
+; 缺点：每次调用都要分配栈空间并复制初始化数据，栈帧更大；
+; 全局版本：访问直接、初始化一次，但数据在整个程序生命周期内都占用内存。
+; =====================================================================

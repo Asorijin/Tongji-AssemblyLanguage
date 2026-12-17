@@ -1,0 +1,344 @@
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:21:19
+                                                             Page     1-1
+
+
+				;----------------------------------------------
+				------------- 
+				; FIB.ASM 
+				; Recursive Fibonacci with big integers, n = 1.
+				.100 
+				; 
+				; F(0)=0, F(1)=1, F(n)=F(n-1)+F(n-2) 
+				; 
+				; Representation: 
+				;   Each F(k) is stored in RES[k] as 24 decimal
+				 digits, 
+				;   little-endian (RES[k][0] is the units digit
+				). 
+				;   F(100) = 354224848179261915075 (21 digits),
+				 so 24 
+				;   digits are enough. 
+				; 
+				; Optimization: 
+				;   FLAG[k] = 1 means F(k) has already been com
+				puted; the 
+				;   recursive function returns immediately in t
+				hat case. 
+				; 
+				; Stack: 
+				;   Maximum recursion depth is 100.  Each frame
+				 contains 
+				;   the pushed argument (2) + return address (2
+				) + saved 
+				;   BP/BX/CX/DX/SI/DI (12) = 16 bytes, so about
+				 1600 bytes 
+				;   are needed.  We explicitly reserve 1000H = 
+				4096 bytes; 
+				;   the DOS default stack (256 bytes) would ove
+				rflow. 
+				;----------------------------------------------
+				------------- 
+				.MODEL SMALL 
+ 1000				.STACK 1000H 
+				 
+ 0000				.DATA 
+ 0000  0978[			    RES     DB 2424 DUP(0)      ; 101 rows * 24
+				 digits 
+	   00			
+			 ]	
+				
+ 0978  0065[			    FLAG    DB 101 DUP(0)       ; 1 = already c
+				omputed 
+	   00			
+			 ]	
+				
+ 09DD  0000			    N       DW 0 
+ 09DF  50 6C 65 61 73 65 20	    PROMPT  DB 'Please input n (1-100): $' 
+       69 6E 70 75 74 20 6E	
+       20 28 31 2D 31 30 30	
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:21:19
+                                                             Page     1-2
+
+
+       29 3A 20 24		
+ 09F8  0D 0A 24			    CRLF    DB 0DH,0AH,'$' 
+ 09FB  0D 0A 49 6E 70 75 74	    ERRMSG  DB 0DH,0AH,'Input error!$' 
+       20 65 72 72 6F 72 21	
+       24			
+				 
+ 0000				.CODE 
+ 0000				MAIN PROC 
+ 0000  B8 ---- R		    MOV AX, @DATA 
+ 0003  8E D8			    MOV DS, AX 
+				 
+				    ; F(0)=0, F(1)=1 are seeded directly. 
+ 0005  C6 06 0978 R 01		    MOV BYTE PTR [FLAG], 1 
+ 000A  C6 06 0979 R 01		    MOV BYTE PTR [FLAG+1], 1 
+ 000F  C6 06 0018 R 01		    MOV BYTE PTR [RES+24], 1     ; RES[1][0] = 
+				1 
+				 
+ 0014  8D 16 09DF R		    LEA DX, PROMPT 
+ 0018  B4 09			    MOV AH, 09H 
+ 001A  CD 21			    INT 21H 
+				 
+				    ; ---------- read n into BX ---------- 
+ 001C  33 DB			    XOR BX, BX 
+ 001E				READ_LOOP: 
+ 001E  B4 01			    MOV AH, 01H 
+ 0020  CD 21			    INT 21H 
+ 0022  3C 0D			    CMP AL, 0DH 
+ 0024  74 1B			    JE READ_DONE 
+ 0026  3C 30			    CMP AL, '0' 
+ 0028  72 76			    JB READ_ERROR 
+ 002A  3C 39			    CMP AL, '9' 
+ 002C  77 72			    JA READ_ERROR 
+ 002E  2C 30			    SUB AL, '0' 
+ 0030  32 E4			    XOR AH, AH 
+ 0032  8B F0			    MOV SI, AX 
+ 0034  8B C3			    MOV AX, BX 
+ 0036  BA 000A			    MOV DX, 10 
+ 0039  F7 E2			    MUL DX 
+ 003B  03 C6			    ADD AX, SI 
+ 003D  8B D8			    MOV BX, AX 
+ 003F  EB DD			    JMP READ_LOOP 
+				 
+ 0041				READ_DONE: 
+ 0041  8D 16 09F8 R		    LEA DX, CRLF 
+ 0045  B4 09			    MOV AH, 09H 
+ 0047  CD 21			    INT 21H 
+ 0049  83 FB 01			    CMP BX, 1 
+ 004C  72 52			    JB READ_ERROR 
+ 004E  83 FB 64			    CMP BX, 100 
+ 0051  77 4D			    JA READ_ERROR 
+ 0053  89 1E 09DD R		    MOV N, BX 
+				 
+				    ; ---------- compute F(n) recursively -----
+				----- 
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:21:19
+                                                             Page     1-3
+
+
+ 0057  53			    PUSH BX                 ; argument n 
+ 0058  E8 00AD R		    CALL FIB                ; FIB removes its a
+				rgument with RET 2 
+				 
+				    ; ---------- print RES[n] as a decimal numb
+				er ---------- 
+ 005B  A1 09DD R		    MOV AX, N 
+ 005E  B1 18			    MOV CL, 24 
+ 0060  F6 E1			    MUL CL                  ; AX = n * 24 
+ 0062  05 0000 R		    ADD AX, OFFSET RES 
+ 0065  8B F0			    MOV SI, AX 
+ 0067  83 C6 17			    ADD SI, 23              ; start from the mo
+				st significant digit 
+ 006A  B9 0018			    MOV CX, 24 
+ 006D  33 DB			    XOR BX, BX              ; BX = "a nonzero d
+				igit has been printed" 
+ 006F				PRINT_LOOP: 
+ 006F  8A 04			    MOV AL, [SI] 
+ 0071  83 FB 00			    CMP BX, 0 
+ 0074  75 07			    JNE PRINT_DIGIT 
+ 0076  3C 00			    CMP AL, 0 
+ 0078  74 0B			    JE SKIP_DIGIT 
+ 007A  BB 0001			    MOV BX, 1 
+ 007D				PRINT_DIGIT: 
+ 007D  04 30			    ADD AL, '0' 
+ 007F  8A D0			    MOV DL, AL 
+ 0081  B4 02			    MOV AH, 02H 
+ 0083  CD 21			    INT 21H 
+ 0085				SKIP_DIGIT: 
+ 0085  4E			    DEC SI 
+ 0086  E2 E7			    LOOP PRINT_LOOP 
+				 
+ 0088  83 FB 00			    CMP BX, 0 
+ 008B  75 06			    JNE PRINT_NEWLINE 
+ 008D  B2 30			    MOV DL, '0'             ; the value zero (n
+				ot used for n >= 1) 
+ 008F  B4 02			    MOV AH, 02H 
+ 0091  CD 21			    INT 21H 
+ 0093				PRINT_NEWLINE: 
+ 0093  8D 16 09F8 R		    LEA DX, CRLF 
+ 0097  B4 09			    MOV AH, 09H 
+ 0099  CD 21			    INT 21H 
+				 
+ 009B  B8 4C00			    MOV AX, 4C00H 
+ 009E  CD 21			    INT 21H 
+				 
+ 00A0				READ_ERROR: 
+ 00A0  8D 16 09FB R		    LEA DX, ERRMSG 
+ 00A4  B4 09			    MOV AH, 09H 
+ 00A6  CD 21			    INT 21H 
+ 00A8  B8 4C00			    MOV AX, 4C00H 
+ 00AB  CD 21			    INT 21H 
+ 00AD				MAIN ENDP 
+				 
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:21:19
+                                                             Page     1-4
+
+
+				;----------------------------------------------
+				------------- 
+				; FIB: recursive big-integer Fibonacci 
+				; Input : n on the stack  [BP+4] 
+				; Output: RES[n] filled; FLAG[n] = 1 
+				; The procedure uses AX/BX/CX/DX/SI/DI; all are
+				 saved and 
+				; restored around the recursive calls. 
+				;----------------------------------------------
+				------------- 
+ 00AD				FIB PROC NEAR 
+ 00AD  55			    PUSH BP 
+ 00AE  8B EC			    MOV BP, SP 
+ 00B0  53			    PUSH BX 
+ 00B1  51			    PUSH CX 
+ 00B2  52			    PUSH DX 
+ 00B3  56			    PUSH SI 
+ 00B4  57			    PUSH DI 
+				 
+ 00B5  8B 46 04			    MOV AX, [BP+4]          ; n 
+ 00B8  3D 0001			    CMP AX, 1 
+ 00BB  76 67			    JBE FIB_DONE            ; F(0), F(1) alread
+				y seeded 
+				 
+				    ; memoization: if FLAG[n] != 0, return imme
+				diately 
+ 00BD  BB 0978 R		    MOV BX, OFFSET FLAG 
+ 00C0  03 D8			    ADD BX, AX 
+ 00C2  80 3F 00			    CMP BYTE PTR [BX], 0 
+ 00C5  75 5D			    JNE FIB_DONE 
+				 
+				    ; FIB(n-1) 
+ 00C7  8B 46 04			    MOV AX, [BP+4] 
+ 00CA  48			    DEC AX 
+ 00CB  50			    PUSH AX 
+ 00CC  E8 00AD R		    CALL FIB 
+				 
+				    ; FIB(n-2) 
+ 00CF  8B 46 04			    MOV AX, [BP+4] 
+ 00D2  2D 0002			    SUB AX, 2 
+ 00D5  50			    PUSH AX 
+ 00D6  E8 00AD R		    CALL FIB 
+				 
+				    ; BX -> RES[n], SI -> RES[n-1], DI -> RES[n
+				-2] 
+ 00D9  B1 18			    MOV CL, 24 
+ 00DB  8B 46 04			    MOV AX, [BP+4] 
+ 00DE  F6 E1			    MUL CL 
+ 00E0  05 0000 R		    ADD AX, OFFSET RES 
+ 00E3  8B D8			    MOV BX, AX 
+				 
+ 00E5  8B 46 04			    MOV AX, [BP+4] 
+ 00E8  48			    DEC AX 
+ 00E9  F6 E1			    MUL CL 
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:21:19
+                                                             Page     1-5
+
+
+ 00EB  05 0000 R		    ADD AX, OFFSET RES 
+ 00EE  8B F0			    MOV SI, AX 
+				 
+ 00F0  8B 46 04			    MOV AX, [BP+4] 
+ 00F3  2D 0002			    SUB AX, 2 
+ 00F6  F6 E1			    MUL CL 
+ 00F8  05 0000 R		    ADD AX, OFFSET RES 
+ 00FB  8B F8			    MOV DI, AX 
+				 
+				    ; add 24 little-endian decimal digits with 
+				carry in DL 
+ 00FD  B9 0018			    MOV CX, 24 
+ 0100  33 D2			    XOR DX, DX 
+ 0102				FIB_ADD: 
+ 0102  8A 04			    MOV AL, [SI] 
+ 0104  02 05			    ADD AL, [DI] 
+ 0106  02 C2			    ADD AL, DL 
+ 0108  B2 00			    MOV DL, 0 
+ 010A  3C 0A			    CMP AL, 10 
+ 010C  72 04			    JB FIB_STORE 
+ 010E  2C 0A			    SUB AL, 10 
+ 0110  B2 01			    MOV DL, 1 
+ 0112				FIB_STORE: 
+ 0112  88 07			    MOV [BX], AL 
+ 0114  46			    INC SI 
+ 0115  47			    INC DI 
+ 0116  43			    INC BX 
+ 0117  E2 E9			    LOOP FIB_ADD 
+				 
+				    ; FLAG[n] = 1 
+ 0119  BB 0978 R		    MOV BX, OFFSET FLAG 
+ 011C  8B 46 04			    MOV AX, [BP+4] 
+ 011F  03 D8			    ADD BX, AX 
+ 0121  C6 07 01			    MOV BYTE PTR [BX], 1 
+				 
+ 0124				FIB_DONE: 
+ 0124  5F			    POP DI 
+ 0125  5E			    POP SI 
+ 0126  5A			    POP DX 
+ 0127  59			    POP CX 
+ 0128  5B			    POP BX 
+ 0129  5D			    POP BP 
+ 012A  C2 0002			    RET 2                   ; discard the argum
+				ent n 
+ 012D				FIB ENDP 
+				 
+ 012D				END MAIN 
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:21:19
+                                                             Symbols-1
+
+
+Segments and Groups:
+
+                N a m e         	Length	 Align	Combine Class
+
+DGROUP . . . . . . . . . . . . .  	GROUP
+  _DATA  . . . . . . . . . . . .  	0A0A	WORD	PUBLIC	'DATA'
+  STACK  . . . . . . . . . . . .  	1000	PARA	STACK	'STACK'
+_TEXT  . . . . . . . . . . . . .  	012D	WORD	PUBLIC	'CODE'
+
+Symbols:            
+
+                N a m e         	Type	 Value	 Attr
+
+CRLF . . . . . . . . . . . . . .  	L BYTE	09F8	_DATA
+
+ERRMSG . . . . . . . . . . . . .  	L BYTE	09FB	_DATA
+
+FIB  . . . . . . . . . . . . . .  	N PROC	00AD	_TEXT	Length = 0080
+FIB_ADD  . . . . . . . . . . . .  	L NEAR	0102	_TEXT
+FIB_DONE . . . . . . . . . . . .  	L NEAR	0124	_TEXT
+FIB_STORE  . . . . . . . . . . .  	L NEAR	0112	_TEXT
+FLAG . . . . . . . . . . . . . .  	L BYTE	0978	_DATA	Length = 0065
+
+MAIN . . . . . . . . . . . . . .  	N PROC	0000	_TEXT	Length = 00AD
+
+N  . . . . . . . . . . . . . . .  	L WORD	09DD	_DATA
+
+PRINT_DIGIT  . . . . . . . . . .  	L NEAR	007D	_TEXT
+PRINT_LOOP . . . . . . . . . . .  	L NEAR	006F	_TEXT
+PRINT_NEWLINE  . . . . . . . . .  	L NEAR	0093	_TEXT
+PROMPT . . . . . . . . . . . . .  	L BYTE	09DF	_DATA
+
+READ_DONE  . . . . . . . . . . .  	L NEAR	0041	_TEXT
+READ_ERROR . . . . . . . . . . .  	L NEAR	00A0	_TEXT
+READ_LOOP  . . . . . . . . . . .  	L NEAR	001E	_TEXT
+RES  . . . . . . . . . . . . . .  	L BYTE	0000	_DATA	Length = 0978
+
+SKIP_DIGIT . . . . . . . . . . .  	L NEAR	0085	_TEXT
+
+@CODE  . . . . . . . . . . . . .  	TEXT  _TEXT		
+@CODESIZE  . . . . . . . . . . .  	TEXT  0		
+@DATASIZE  . . . . . . . . . . .  	TEXT  0		
+@FILENAME  . . . . . . . . . . .  	TEXT  fib		
+
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:21:19
+                                                             Symbols-2
+
+
+
+    222 Source  Lines
+    222 Total   Lines
+     32 Symbols
+
+  50906 + 449174 Bytes symbol space free
+
+      0 Warning Errors
+      0 Severe  Errors

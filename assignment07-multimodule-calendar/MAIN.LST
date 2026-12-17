@@ -1,0 +1,186 @@
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:33:17
+                                                             Page     1-1
+
+
+				;==============================================
+				============= 
+				; MAIN.ASM 
+				; Multi-module calendar: main program + shared 
+				data. 
+				; Other modules: INPUT.ASM, CALC.ASM, PRINT.ASM
+				. 
+				; All modules use .MODEL SMALL, so their _TEXT 
+				segments are 
+				; combined into one code segment by the linker;
+				 calls between 
+				; modules are near (E8), not far (9A). 
+				;==============================================
+				============= 
+				.MODEL SMALL 
+ 1000				.STACK 1000H 
+				 
+ 0000				.DATA 
+				        PUBLIC YEAR, MONTH, FIRST, DIM, TOTAL 
+				        PUBLIC PROMPT1, PROMPT2, ERRMSG, CRLF, 
+				TWOSPACE, WEEKHDR 
+				        PUBLIC MDAYS, MNPTR 
+				 
+ 0000  0000			    YEAR      DW 0 
+ 0002  0000			    MONTH     DW 0 
+ 0004  0000			    FIRST     DW 0 
+ 0006  0000			    DIM       DW 0 
+ 0008  0000			    TOTAL     DW 0 
+				 
+ 000A  50 6C 65 61 73 65 20	    PROMPT1   DB 'Please input year (1900-2099)
+				: $' 
+       69 6E 70 75 74 20 79	
+       65 61 72 20 28 31 39	
+       30 30 2D 32 30 39 39	
+       29 3A 20 24		
+ 002A  50 6C 65 61 73 65 20	    PROMPT2   DB 'Please input month (1-12): $'
+				 
+       69 6E 70 75 74 20 6D	
+       6F 6E 74 68 20 28 31	
+       2D 31 32 29 3A 20 24	
+ 0046  0D 0A 49 6E 70 75 74	    ERRMSG    DB 0DH,0AH,'Input error!$' 
+       20 65 72 72 6F 72 21	
+       24			
+ 0055  0D 0A 24			    CRLF      DB 0DH,0AH,'$' 
+ 0058  20 20 24			    TWOSPACE  DB '  $' 
+ 005B  53 75 20 4D 6F 20 54	    WEEKHDR   DB 'Su Mo Tu We Th Fr Sa',0DH,0AH
+				,'$' 
+       75 20 57 65 20 54 68	
+       20 46 72 20 53 61 0D	
+       0A 24			
+				 
+ 0072  1F 1C 1F 1E 1F 1E 1F	    MDAYS     DB 31,28,31,30,31,30,31,31,30,31,
+				30,31 
+       1F 1E 1F 1E 1F		
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:33:17
+                                                             Page     1-2
+
+
+				 
+ 007E  4A 61 6E 75 61 72 79	    M0        DB 'January$' 
+       24			
+ 0086  46 65 62 72 75 61 72	    M1        DB 'February$' 
+       79 24			
+ 008F  4D 61 72 63 68 24	    M2        DB 'March$' 
+ 0095  41 70 72 69 6C 24	    M3        DB 'April$' 
+ 009B  4D 61 79 24		    M4        DB 'May$' 
+ 009F  4A 75 6E 65 24		    M5        DB 'June$' 
+ 00A4  4A 75 6C 79 24		    M6        DB 'July$' 
+ 00A9  41 75 67 75 73 74 24	    M7        DB 'August$' 
+ 00B0  53 65 70 74 65 6D 62	    M8        DB 'September$' 
+       65 72 24			
+ 00BA  4F 63 74 6F 62 65 72	    M9        DB 'October$' 
+       24			
+ 00C2  4E 6F 76 65 6D 62 65	    M10       DB 'November$' 
+       72 24			
+ 00CB  44 65 63 65 6D 62 65	    M11       DB 'December$' 
+       72 24			
+ 00D4  007E R 0086 R 008F R	    MNPTR     DW M0,M1,M2,M3,M4,M5,M6,M7,M8,M9,
+				M10,M11 
+       0095 R 009B R 009F R	
+       00A4 R 00A9 R 00B0 R	
+       00BA R 00C2 R 00CB R	
+				 
+ 0000				.CODE 
+				        EXTRN INPUT_DATE:NEAR, CALCULATE:NEAR, 
+				PRINT_CALENDAR:NEAR 
+				 
+ 0000				MAIN PROC 
+ 0000  B8 ---- R		        MOV AX, @DATA 
+ 0003  8E D8			        MOV DS, AX 
+				 
+ 0005  E8 0000 E		        CALL INPUT_DATE 
+ 0008  3C 00			        CMP AL, 0 
+ 000A  74 0E			        JE MAIN_EXIT 
+				 
+ 000C  89 1E 0000 R		        MOV YEAR, BX 
+ 0010  89 0E 0002 R		        MOV MONTH, CX 
+				 
+ 0014  E8 0000 E		        CALL CALCULATE 
+ 0017  E8 0000 E		        CALL PRINT_CALENDAR 
+				 
+ 001A				MAIN_EXIT: 
+ 001A  B8 4C00			        MOV AX, 4C00H 
+ 001D  CD 21			        INT 21H 
+ 001F				MAIN ENDP 
+				 
+ 001F				END MAIN 
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:33:17
+                                                             Symbols-1
+
+
+Segments and Groups:
+
+                N a m e         	Length	 Align	Combine Class
+
+DGROUP . . . . . . . . . . . . .  	GROUP
+  _DATA  . . . . . . . . . . . .  	00EC	WORD	PUBLIC	'DATA'
+  STACK  . . . . . . . . . . . .  	1000	PARA	STACK	'STACK'
+_TEXT  . . . . . . . . . . . . .  	001F	WORD	PUBLIC	'CODE'
+
+Symbols:            
+
+                N a m e         	Type	 Value	 Attr
+
+CALCULATE  . . . . . . . . . . .  	L NEAR	0000	_TEXT	External
+CRLF . . . . . . . . . . . . . .  	L BYTE	0055	_DATA	Global
+
+DIM  . . . . . . . . . . . . . .  	L WORD	0006	_DATA	Global
+
+ERRMSG . . . . . . . . . . . . .  	L BYTE	0046	_DATA	Global
+
+FIRST  . . . . . . . . . . . . .  	L WORD	0004	_DATA	Global
+
+INPUT_DATE . . . . . . . . . . .  	L NEAR	0000	_TEXT	External
+
+M0 . . . . . . . . . . . . . . .  	L BYTE	007E	_DATA
+M1 . . . . . . . . . . . . . . .  	L BYTE	0086	_DATA
+M10  . . . . . . . . . . . . . .  	L BYTE	00C2	_DATA
+M11  . . . . . . . . . . . . . .  	L BYTE	00CB	_DATA
+M2 . . . . . . . . . . . . . . .  	L BYTE	008F	_DATA
+M3 . . . . . . . . . . . . . . .  	L BYTE	0095	_DATA
+M4 . . . . . . . . . . . . . . .  	L BYTE	009B	_DATA
+M5 . . . . . . . . . . . . . . .  	L BYTE	009F	_DATA
+M6 . . . . . . . . . . . . . . .  	L BYTE	00A4	_DATA
+M7 . . . . . . . . . . . . . . .  	L BYTE	00A9	_DATA
+M8 . . . . . . . . . . . . . . .  	L BYTE	00B0	_DATA
+M9 . . . . . . . . . . . . . . .  	L BYTE	00BA	_DATA
+MAIN . . . . . . . . . . . . . .  	N PROC	0000	_TEXT	Length = 001F
+MAIN_EXIT  . . . . . . . . . . .  	L NEAR	001A	_TEXT
+MDAYS  . . . . . . . . . . . . .  	L BYTE	0072	_DATA	Global
+MNPTR  . . . . . . . . . . . . .  	L WORD	00D4	_DATA	Global
+MONTH  . . . . . . . . . . . . .  	L WORD	0002	_DATA	Global
+
+PRINT_CALENDAR . . . . . . . . .  	L NEAR	0000	_TEXT	External
+PROMPT1  . . . . . . . . . . . .  	L BYTE	000A	_DATA	Global
+PROMPT2  . . . . . . . . . . . .  	L BYTE	002A	_DATA	Global
+
+TOTAL  . . . . . . . . . . . . .  	L WORD	0008	_DATA	Global
+TWOSPACE . . . . . . . . . . . .  	L BYTE	0058	_DATA	Global
+
+WEEKHDR  . . . . . . . . . . . .  	L BYTE	005B	_DATA	Global
+
+YEAR . . . . . . . . . . . . . .  	L WORD	0000	_DATA	Global
+
+@CODE  . . . . . . . . . . . . .  	TEXT  _TEXT		
+Microsoft (R) Macro Assembler Version 5.00                  12/5/26 02:33:17
+                                                             Symbols-2
+
+
+@CODESIZE  . . . . . . . . . . .  	TEXT  0		
+@DATASIZE  . . . . . . . . . . .  	TEXT  0		
+@FILENAME  . . . . . . . . . . .  	TEXT  main		
+
+
+     68 Source  Lines
+     68 Total   Lines
+     44 Symbols
+
+  51084 + 465380 Bytes symbol space free
+
+      0 Warning Errors
+      0 Severe  Errors

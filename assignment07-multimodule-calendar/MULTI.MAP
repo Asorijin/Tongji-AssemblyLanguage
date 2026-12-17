@@ -1,0 +1,10 @@
+
+ Start  Stop   Length Name                   Class
+ 00000H 00230H 00231H _TEXT                  CODE
+ 00232H 0031DH 000ECH _DATA                  DATA
+ 00320H 0131FH 01000H STACK                  STACK
+
+ Origin   Group
+ 0023:0   DGROUP
+
+Program entry point at 0000:0000
